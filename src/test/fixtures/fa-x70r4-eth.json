@@ -1,0 +1,537 @@
+{
+ "query": "model=fa-x70r4&protocol=eth&face=back&datapacks=63",
+ "image_size": [
+  2625,
+  781
+ ],
+ "config": {
+  "ru": 3,
+  "model_str": "fa-x70r4"
+ },
+ "ports": [
+  {
+   "loc": [
+    671,
+    308
+   ],
+   "name": "ct0.eth0",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "50g",
+    "100g"
+   ],
+   "port_type": "eth_roce",
+   "services": [
+    "shelf"
+   ],
+   "symbol_name": "Shelf",
+   "symbol_shape": "triangle_down",
+   "symbol_color": "#FCDC4D"
+  },
+  {
+   "loc": [
+    786,
+    308
+   ],
+   "name": "ct0.eth1",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "50g",
+    "100g"
+   ],
+   "port_type": "eth_roce",
+   "services": [
+    "shelf"
+   ],
+   "symbol_name": "Shelf",
+   "symbol_shape": "triangle_down",
+   "symbol_color": "#FCDC4D"
+  },
+  {
+   "loc": [
+    1383,
+    123
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 1,
+   "pci_slot_height": "Full Height",
+   "pci_card": "2eth25",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.eth10",
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1481,
+    123
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 1,
+   "pci_slot_height": "Full Height",
+   "pci_card": "2eth25",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.eth11",
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    2233,
+    123
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 3,
+   "pci_slot_height": "Half Height",
+   "pci_card": "2eth25",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.eth18",
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    2331,
+    123
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 3,
+   "pci_slot_height": "Half Height",
+   "pci_card": "2eth25",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.eth19",
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    902,
+    308
+   ],
+   "name": "ct0.eth2",
+   "port_connector": "sfp",
+   "port_sfp_connector": "LC",
+   "port_sfp_present": true,
+   "port_sfp_speeds": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "replication",
+    "data"
+   ],
+   "symbol_name": "Replication",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#934DD6"
+  },
+  {
+   "loc": [
+    990,
+    308
+   ],
+   "name": "ct0.eth3",
+   "port_connector": "sfp",
+   "port_sfp_connector": "LC",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "replication",
+    "data"
+   ],
+   "symbol_name": "Replication",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#934DD6"
+  },
+  {
+   "loc": [
+    1945,
+    220
+   ],
+   "name": "ct0.eth4",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    834,
+    123
+   ],
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g",
+    "10g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "pci_slot": 0,
+   "pci_slot_height": "Half Height",
+   "pci_card": "mgmt2ethbaset",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.eth5",
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    671,
+    688
+   ],
+   "name": "ct1.eth0",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "50g",
+    "100g"
+   ],
+   "port_type": "eth_roce",
+   "services": [
+    "shelf"
+   ],
+   "symbol_name": "Shelf",
+   "symbol_shape": "triangle_down",
+   "symbol_color": "#FCDC4D"
+  },
+  {
+   "loc": [
+    786,
+    688
+   ],
+   "name": "ct1.eth1",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "50g",
+    "100g"
+   ],
+   "port_type": "eth_roce",
+   "services": [
+    "shelf"
+   ],
+   "symbol_name": "Shelf",
+   "symbol_shape": "triangle_down",
+   "symbol_color": "#FCDC4D"
+  },
+  {
+   "loc": [
+    1383,
+    501
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 1,
+   "pci_slot_height": "Full Height",
+   "pci_card": "2eth25",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.eth10",
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1481,
+    501
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 1,
+   "pci_slot_height": "Full Height",
+   "pci_card": "2eth25",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.eth11",
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    2233,
+    501
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 3,
+   "pci_slot_height": "Half Height",
+   "pci_card": "2eth25",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.eth18",
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    2331,
+    501
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 3,
+   "pci_slot_height": "Half Height",
+   "pci_card": "2eth25",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.eth19",
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    902,
+    688
+   ],
+   "name": "ct1.eth2",
+   "port_connector": "sfp",
+   "port_sfp_connector": "LC",
+   "port_sfp_present": true,
+   "port_sfp_speeds": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "replication",
+    "data"
+   ],
+   "symbol_name": "Replication",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#934DD6"
+  },
+  {
+   "loc": [
+    990,
+    688
+   ],
+   "name": "ct1.eth3",
+   "port_connector": "sfp",
+   "port_sfp_connector": "LC",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "replication",
+    "data"
+   ],
+   "symbol_name": "Replication",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#934DD6"
+  },
+  {
+   "loc": [
+    1945,
+    600
+   ],
+   "name": "ct1.eth4",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    834,
+    501
+   ],
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g",
+    "10g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "pci_slot": 0,
+   "pci_slot_height": "Half Height",
+   "pci_card": "mgmt2ethbaset",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.eth5",
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  }
+ ]
+}

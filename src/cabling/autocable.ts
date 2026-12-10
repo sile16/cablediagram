@@ -1,0 +1,355 @@
+/**
+ * Auto-cabling rules for Pure Storage FlashArray / FlashBlade.
+ *
+ * Rules (applied per Pure device, controllers in natural order):
+ *  - Management: the first N management RJ45 ports per controller go to the
+ *    management switches. With 1 per controller, ct0 -> switch A and ct1 -> switch B;
+ *    with 2 per controller, port 1 -> A and port 2 -> B on every controller.
+ *  - Fibre Channel: data FC ports alternate fabric A / B per controller
+ *    (ct0.fc0 -> A, ct0.fc1 -> B, ...), going to FC switches or, if there are
+ *    none, to patch panels.
+ *  - Ethernet data and replication: same A / B alternation onto the data switches.
+ *    A 10/25G SFP port uses a QSFP switch port with a 4x breakout when no SFP port is free.
+ *  - Shelves: a shelf port "shelfN.ct0.eth0" is cabled to chassis port "ct0.eth0".
+ *  - FlashBlade with XFMs: blade fabric-module data ports go to XFM chassis-uplink
+ *    ports; XFM "Cross Connect" ports are cabled between the XFM pair; XFM data
+ *    ports go to the data switches.
+ *  - Switch OOB "mgmt0" ports go to the management switches.
+ *
+ * Connections the user edited (auto=false) are kept. Their ports are never reused,
+ * so re-running auto-cabling only adds or replaces the auto-generated links.
+ */
+
+import { cable as cableById } from '../catalog/media';
+import { naturalCompare, uid } from '../model/ids';
+import type { AutoCableOptions, CategoryId, Connection, Device, PortDef, Project } from '../model/types';
+import { chooseBreakoutMedia, chooseMedia } from './media';
+import { portKey } from './validate';
+
+export interface AutoCableResult {
+  connections: Connection[];
+  notes: string[];
+}
+
+class PortAllocator {
+  private used = new Set<string>();
+  private lanes = new Map<string, Set<number>>();
+  /** Breakout signature (cable + trunk optic) per trunk port: all legs must match. */
+  private sigs = new Map<string, string>();
+
+  constructor(existing: Connection[]) {
+    for (const c of existing) {
+      for (const ep of [c.a, c.b]) {
+        const k = portKey(ep.deviceId, ep.portId);
+        if (ep.lane !== undefined && cableById(c.cable)?.breakoutLanes) {
+          const s = this.lanes.get(k) ?? new Set<number>();
+          s.add(ep.lane);
+          this.lanes.set(k, s);
+          this.sigs.set(k, `${c.cable}|${ep.optic ?? ''}`);
+        } else {
+          this.used.add(k);
+        }
+      }
+    }
+  }
+
+  isFree(d: Device, p: PortDef): boolean {
+    const k = portKey(d.id, p.id);
+    return !this.used.has(k) && !this.lanes.has(k);
+  }
+
+  take(d: Device, p: PortDef): void {
+    this.used.add(portKey(d.id, p.id));
+  }
+
+  /** Next free lane on a breakout port, or undefined. Only ports already used as breakouts or completely free qualify. */
+  nextLane(d: Device, p: PortDef, laneCount: number, sig: string): number | undefined {
+    const k = portKey(d.id, p.id);
+    if (this.used.has(k)) return undefined;
+    const existing = this.sigs.get(k);
+    if (existing !== undefined && existing !== sig) return undefined;
+    const s = this.lanes.get(k) ?? new Set<number>();
+    for (let l = 1; l <= laneCount; l++) if (!s.has(l)) return l;
+    return undefined;
+  }
+
+  hasOpenBreakout(d: Device, p: PortDef, laneCount: number): boolean {
+    const k = portKey(d.id, p.id);
+    const s = this.lanes.get(k);
+    return !!s && s.size > 0 && s.size < laneCount && !this.used.has(k);
+  }
+
+  takeLane(d: Device, p: PortDef, lane: number, sig: string): void {
+    const k = portKey(d.id, p.id);
+    this.sigs.set(k, sig);
+    const s = this.lanes.get(k) ?? new Set<number>();
+    s.add(lane);
+    this.lanes.set(k, s);
+  }
+}
+
+const primaryService = (p: PortDef) => p.services[0]?.toLowerCase() ?? '';
+const hasService = (p: PortDef, s: string) => p.services.some((x) => x.toLowerCase() === s);
+
+export function isMgmtPort(p: PortDef): boolean {
+  return p.cage === 'rj45' && hasService(p, 'management') && !hasService(p, 'data');
+}
+
+function groupOf(p: PortDef): string {
+  return p.group ?? p.name.split('.')[0] ?? '';
+}
+
+/** Ports grouped by controller / module, groups and ports in natural order. */
+function byController(ports: PortDef[]): PortDef[][] {
+  const m = new Map<string, PortDef[]>();
+  for (const p of ports) {
+    const g = groupOf(p);
+    m.set(g, [...(m.get(g) ?? []), p]);
+  }
+  return [...m.keys()].sort(naturalCompare).map((g) => m.get(g)!.sort((a, b) => naturalCompare(a.name, b.name)));
+}
+
+function limit<T>(list: T[], n: number): T[] {
+  return n > 0 ? list.slice(0, n) : list;
+}
+
+interface Placement {
+  port: PortDef;
+  lane?: number;
+  tier: number;
+}
+
+/** Ports of `target` that `src` can plug into, best tier first. */
+function breakoutSig(src: PortDef, tp: PortDef, opts: AutoCableOptions): string {
+  const m = chooseBreakoutMedia(src, tp, opts);
+  return `${m.cable}|${m.opticB ?? ''}`;
+}
+
+function findTargetPort(target: Device, src: PortDef, alloc: PortAllocator, purpose: 'mgmt' | 'data', opts: AutoCableOptions): Placement | undefined {
+  const candidates: Placement[] = [];
+  for (const tp of target.ports) {
+    // A switch's own OOB port is never a target.
+    if (target.kind === 'catalog' && tp.id === 'mgmt0') continue;
+    const tier = compatTier(src, tp, purpose);
+    if (tier === undefined) continue;
+    if (tier === 3) {
+      // Breakout onto a QSFP port.
+      const lanes = tp.lanes ?? 4;
+      const lane = alloc.nextLane(target, tp, lanes, breakoutSig(src, tp, opts));
+      if (lane === undefined) continue;
+      // Prefer finishing an open breakout before starting a new one.
+      const t = alloc.hasOpenBreakout(target, tp, lanes) ? 2.5 : 3;
+      candidates.push({ port: tp, lane, tier: t });
+    } else if (alloc.isFree(target, tp)) {
+      candidates.push({ port: tp, tier });
+    }
+  }
+  candidates.sort((a, b) => a.tier - b.tier || target.ports.indexOf(a.port) - target.ports.indexOf(b.port));
+  return candidates[0];
+}
+
+/**
+ * Compatibility tier of plugging `src` into `tp`:
+ * 1 = natural fit, 2 = works with an adapter optic, 3 = breakout lane, undefined = no.
+ */
+export function compatTier(src: PortDef, tp: PortDef, purpose: 'mgmt' | 'data'): number | undefined {
+  if (tp.protocol === 'passive') {
+    if (src.cage === 'rj45') return tp.cage === 'rj45' ? 1 : undefined;
+    if (src.cage === 'sfp') return tp.cage === 'lc' ? 1 : undefined;
+    if (src.cage === 'qsfp' || src.cage === 'qsfpdd') return tp.cage === 'mpo' ? 1 : tp.cage === 'lc' ? 2 : undefined;
+    return undefined;
+  }
+  if (src.protocol !== tp.protocol && src.protocol !== 'passive') return undefined;
+  const overlap = (a: PortDef, b: PortDef) => !a.speeds.length || !b.speeds.length || a.speeds.some((s) => b.speeds.includes(s));
+  if (src.cage === 'rj45') {
+    if (tp.cage === 'rj45') return 1;
+    // 1000BASE-T SFP in an uplink port, only where that port runs at 1G.
+    if (tp.cage === 'sfp' && purpose === 'mgmt' && (!tp.speeds.length || tp.speeds.some((s) => s.toLowerCase() === '1g'))) return 2;
+    return undefined;
+  }
+  if (purpose === 'mgmt') return undefined;
+  if (src.cage === 'sfp') {
+    if (tp.cage === 'sfp') return overlap(src, tp) ? 1 : 2;
+    if ((tp.cage === 'qsfp' || tp.cage === 'qsfpdd') && src.protocol === 'eth') return 3;
+    return undefined;
+  }
+  if (src.cage === 'qsfp') {
+    if (tp.cage === 'qsfp') return overlap(src, tp) ? 1 : 2;
+    if (tp.cage === 'qsfpdd') return 2;
+    return undefined;
+  }
+  if (src.cage === 'qsfpdd') return tp.cage === 'qsfpdd' ? 1 : undefined;
+  if (src.cage === 'sas') return tp.cage === 'sas' ? 1 : undefined;
+  return undefined;
+}
+
+/** Can a cable join these two ports in either direction (with suitable optics)? */
+export function portsCompatible(p: PortDef, q: PortDef): boolean {
+  return incompatibilityReason(p, q) === undefined;
+}
+
+/** Why `p` and `q` cannot be cabled together, or undefined when they can. */
+export function incompatibilityReason(p: PortDef, q: PortDef): string | undefined {
+  const purpose = p.cage === 'rj45' || q.cage === 'rj45' ? 'mgmt' : 'data';
+  if ((compatTier(p, q, purpose) ?? compatTier(q, p, purpose)) !== undefined) return undefined;
+  const proto = (x: PortDef) => (x.protocol === 'fc' ? 'Fibre Channel' : x.protocol === 'passive' ? 'patch' : x.cage === 'rj45' ? 'RJ45' : 'Ethernet');
+  if (p.protocol !== q.protocol && p.protocol !== 'passive' && q.protocol !== 'passive') return `${proto(p)} and ${proto(q)} ports can't be cabled together.`;
+  if (p.cage === 'rj45' || q.cage === 'rj45') return 'An RJ45 port only connects to RJ45, or to a 1G-capable SFP port.';
+  return `A ${p.cage.toUpperCase()} port can't connect to a ${q.cage.toUpperCase()} port.`;
+}
+
+export function autoCable(project: Project, opts: AutoCableOptions = project.autoOptions): AutoCableResult {
+  const kept = project.connections.filter((c) => !c.auto);
+  const alloc = new PortAllocator(kept);
+  const out: Connection[] = [];
+  const notes: string[] = [];
+
+  const sortByName = (a: Device, b: Device) => naturalCompare(a.name, b.name);
+  const ofRole = (r: Device['role']) => project.devices.filter((d) => d.role === r).sort(sortByName);
+  const mgmtSw = ofRole('mgmt');
+  const fcSw = ofRole('fc');
+  const dataSw = ofRole('data');
+  const panels = ofRole('patch');
+  const arrays = project.devices.filter((d) => d.kind === 'pure').sort(sortByName);
+  const fcTargets = fcSw.length ? fcSw : panels;
+
+  const link = (srcDev: Device, src: PortDef, targets: Device[], targetIdx: number, category: CategoryId, purpose: 'mgmt' | 'data'): void => {
+    if (!alloc.isFree(srcDev, src) || targets.length === 0) return;
+    // Preferred target first, then fall back to the others.
+    const order = targets.map((_, i) => targets[(targetIdx + i) % targets.length]!);
+    for (const target of order) {
+      const placement = findTargetPort(target, src, alloc, purpose, opts);
+      if (!placement) continue;
+      const fabricIdx = targets.indexOf(target);
+      const fabric = targets.length === 2 && category !== 'mgmt' ? (fabricIdx === 0 ? 'A' : 'B') : undefined;
+      let conn: Connection;
+      if (placement.lane !== undefined) {
+        const m = chooseBreakoutMedia(src, placement.port, opts);
+        alloc.takeLane(target, placement.port, placement.lane, `${m.cable}|${m.opticB ?? ''}`);
+        conn = {
+          id: uid('c'),
+          a: { deviceId: srcDev.id, portId: src.id, optic: m.opticA },
+          b: { deviceId: target.id, portId: placement.port.id, optic: m.opticB, lane: placement.lane },
+          cable: m.cable,
+          category,
+          auto: true,
+        };
+      } else {
+        const m = chooseMedia(src, placement.port, opts);
+        alloc.take(target, placement.port);
+        conn = {
+          id: uid('c'),
+          a: { deviceId: srcDev.id, portId: src.id, optic: m.opticA },
+          b: { deviceId: target.id, portId: placement.port.id, optic: m.opticB },
+          cable: m.cable,
+          category,
+          auto: true,
+        };
+      }
+      if (fabric) conn.fabric = fabric;
+      alloc.take(srcDev, src);
+      out.push(conn);
+      return;
+    }
+    notes.push(`No free compatible port for ${srcDev.name} ${src.name} on ${targets.map((t) => t.name).join(' / ')}.`);
+  };
+
+  /** Direct link between two ports of known devices (shelves, XFM interconnects). */
+  const direct = (da: Device, pa: PortDef, db: Device, pb: PortDef, category: CategoryId): void => {
+    if (!alloc.isFree(da, pa) || !alloc.isFree(db, pb)) return;
+    const qsfpish = (p: PortDef) => p.cage === 'qsfp' || p.cage === 'qsfpdd';
+    const m = qsfpish(pa) && qsfpish(pb) ? { opticA: null, opticB: null, cable: 'dac-qsfp28-100g' } : chooseMedia(pa, pb, opts);
+    alloc.take(da, pa);
+    alloc.take(db, pb);
+    out.push({
+      id: uid('c'),
+      a: { deviceId: da.id, portId: pa.id, optic: m.opticA },
+      b: { deviceId: db.id, portId: pb.id, optic: m.opticB },
+      cable: m.cable,
+      category,
+      auto: true,
+    });
+  };
+
+  for (const arr of arrays) {
+    const ports = arr.ports;
+    const hasXfm = ports.some((p) => hasService(p, 'chassis uplink'));
+
+    // --- Shelves / back-end
+    if (opts.includeShelf) {
+      for (const sp of ports.filter((p) => p.group?.startsWith('shelf') && hasService(p, 'shelf'))) {
+        const chassisName = sp.name.slice(sp.name.indexOf('.') + 1);
+        const cp = ports.find((p) => p.name === chassisName && hasService(p, 'shelf'));
+        if (cp) direct(arr, cp, arr, sp, 'shelf');
+      }
+    }
+
+    // --- FlashBlade fabric modules -> XFM chassis uplinks, XFM cross connects
+    if (hasXfm) {
+      const uplinkUnits = byController(ports.filter((p) => hasService(p, 'chassis uplink')));
+      const fmData = byController(ports.filter((p) => /^fm\d/.test(groupOf(p)) && primaryService(p) === 'data'));
+      let k = 0;
+      for (const ctrl of fmData) {
+        for (const p of ctrl) {
+          const unit = uplinkUnits[k % uplinkUnits.length];
+          k++;
+          const up = unit?.find((u) => alloc.isFree(arr, u));
+          if (up) direct(arr, p, arr, up, 'uplink');
+        }
+      }
+      const cross = ports.filter((p) => hasService(p, 'cross connect'));
+      const byBase = new Map<string, PortDef[]>();
+      for (const p of cross) {
+        const base = p.name.slice(p.name.indexOf('.') + 1);
+        byBase.set(base, [...(byBase.get(base) ?? []), p]);
+      }
+      for (const pair of byBase.values()) {
+        if (pair.length === 2) direct(arr, pair[0]!, arr, pair[1]!, 'uplink');
+      }
+    }
+
+    // --- Management
+    if (mgmtSw.length) {
+      const ctrls = byController(ports.filter(isMgmtPort));
+      ctrls.forEach((ctrl, ci) => {
+        limit(ctrl, opts.mgmtPerController).forEach((p, pi) => {
+          const idx = opts.mgmtPerController === 1 ? ci : pi;
+          link(arr, p, mgmtSw, idx % mgmtSw.length, 'mgmt', 'mgmt');
+        });
+      });
+    }
+
+    // --- Fibre Channel
+    if (fcTargets.length) {
+      const ctrls = byController(ports.filter((p) => p.protocol === 'fc' && hasService(p, 'data')));
+      for (const ctrl of ctrls) {
+        limit(ctrl, opts.fcPortsPerController).forEach((p, pi) => link(arr, p, fcTargets, pi % fcTargets.length, 'fc', 'data'));
+      }
+    }
+
+    // --- Ethernet data (skip FM ports that feed XFMs)
+    if (dataSw.length) {
+      const dataPorts = ports.filter((p) => p.protocol === 'eth' && p.cage !== 'rj45' && primaryService(p) === 'data' && !(hasXfm && /^fm\d/.test(groupOf(p))));
+      for (const ctrl of byController(dataPorts)) {
+        limit(ctrl, opts.ethPortsPerController).forEach((p, pi) => link(arr, p, dataSw, pi % dataSw.length, 'eth', 'data'));
+      }
+      if (opts.includeReplication) {
+        const repl = ports.filter((p) => p.protocol === 'eth' && p.cage !== 'rj45' && primaryService(p) === 'replication');
+        for (const ctrl of byController(repl)) {
+          ctrl.forEach((p, pi) => link(arr, p, dataSw, pi % dataSw.length, 'replication', 'data'));
+        }
+      }
+    }
+  }
+
+  // --- Switch OOB management ports
+  if (opts.switchMgmt && mgmtSw.length) {
+    const managed = [...dataSw, ...fcSw, ...project.devices.filter((d) => d.role === 'other' && d.kind === 'catalog')];
+    managed.forEach((sw, i) => {
+      const p = sw.ports.find((x) => x.id === 'mgmt0');
+      if (p) link(sw, p, mgmtSw, i % mgmtSw.length, 'mgmt', 'mgmt');
+    });
+  }
+
+  return { connections: [...kept, ...out], notes };
+}

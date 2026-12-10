@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { autoCable } from './autocable';
+import { validateConnection, validateProject } from './validate';
+import { standardProject } from '../test/helpers';
+
+function cabled() {
+  const p = standardProject();
+  p.connections = autoCable(p).connections;
+  return p;
+}
+
+describe('validateConnection', () => {
+  it('flags an optic that does not fit the cage', () => {
+    const p = cabled();
+    const c = p.connections.find((x) => x.category === 'fc')!;
+    c.b.optic = 'qsfp-100g-sr4';
+    const msgs = validateConnection(p, c)
+      .map((f) => f.message)
+      .join('\n');
+    expect(msgs).toMatch(/does not fit a SFP cage/);
+  });
+
+  it('flags connector mismatch between optic and cable', () => {
+    const p = cabled();
+    const c = p.connections.find((x) => x.category === 'fc')!;
+    c.cable = 'mpo12-om4';
+    expect(validateConnection(p, c).some((f) => /MPO-12/.test(f.message))).toBe(true);
+  });
+
+  it('warns on fiber type mismatch and speed mismatch', () => {
+    const p = cabled();
+    const c = p.connections.find((x) => x.category === 'fc')!;
+    c.cable = 'lc-os2';
+    c.b.optic = 'fc-16g-sw';
+    const f = validateConnection(p, c);
+    expect(f.some((x) => x.severity === 'warning' && /MMF but/.test(x.message))).toBe(true);
+    expect(f.some((x) => x.severity === 'warning' && /Speed mismatch/.test(x.message))).toBe(true);
+  });
+
+  it('flags RJ45 ports given an optic and protocol mismatch', () => {
+    const p = cabled();
+    const mgmt = p.connections.find((x) => x.category === 'mgmt')!;
+    mgmt.a.optic = 'sfp-10g-sr';
+    expect(validateConnection(p, mgmt).some((f) => /RJ45 port takes no optic/.test(f.message))).toBe(true);
+  });
+
+  it('requires the breakout lane on exactly one end', () => {
+    const p = cabled();
+    const c = p.connections.find((x) => x.category === 'replication')!;
+    c.cable = 'mpo12-4lc-om4';
+    expect(validateConnection(p, c).some((f) => /breakout lane/.test(f.message))).toBe(true);
+  });
+});
+
+describe('validateProject', () => {
+  it('detects two cables on one port', () => {
+    const p = cabled();
+    const [c1, c2] = p.connections.filter((x) => x.category === 'fc');
+    c2!.b = { ...c1!.b };
+    expect(validateProject(p).some((i) => /cables plugged into one port/.test(i.message))).toBe(true);
+  });
+
+  it('detects rack overlaps and duplicate names', () => {
+    const p = cabled();
+    p.devices[1]!.ru = 42;
+    p.devices[1]!.name = p.devices[0]!.name;
+    const msgs = validateProject(p)
+      .map((i) => i.message)
+      .join('\n');
+    expect(msgs).toMatch(/overlaps/);
+    expect(msgs).toMatch(/used more than once/);
+  });
+});

@@ -1,0 +1,657 @@
+{
+ "query": "model=fa-x70r4&protocol=fc&face=back&datapacks=63",
+ "image_size": [
+  2625,
+  781
+ ],
+ "config": {
+  "ru": 3,
+  "model_str": "fa-x70r4"
+ },
+ "ports": [
+  {
+   "loc": [
+    671,
+    308
+   ],
+   "name": "ct0.eth0",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "50g",
+    "100g"
+   ],
+   "port_type": "eth_roce",
+   "services": [
+    "shelf"
+   ],
+   "symbol_name": "Shelf",
+   "symbol_shape": "triangle_down",
+   "symbol_color": "#FCDC4D"
+  },
+  {
+   "loc": [
+    786,
+    308
+   ],
+   "name": "ct0.eth1",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "50g",
+    "100g"
+   ],
+   "port_type": "eth_roce",
+   "services": [
+    "shelf"
+   ],
+   "symbol_name": "Shelf",
+   "symbol_shape": "triangle_down",
+   "symbol_color": "#FCDC4D"
+  },
+  {
+   "loc": [
+    902,
+    308
+   ],
+   "name": "ct0.eth2",
+   "port_connector": "sfp",
+   "port_sfp_connector": "LC",
+   "port_sfp_present": true,
+   "port_sfp_speeds": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "replication",
+    "data"
+   ],
+   "symbol_name": "Replication",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#934DD6"
+  },
+  {
+   "loc": [
+    990,
+    308
+   ],
+   "name": "ct0.eth3",
+   "port_connector": "sfp",
+   "port_sfp_connector": "LC",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "replication",
+    "data"
+   ],
+   "symbol_name": "Replication",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#934DD6"
+  },
+  {
+   "loc": [
+    1945,
+    220
+   ],
+   "name": "ct0.eth4",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    834,
+    123
+   ],
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g",
+    "10g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "pci_slot": 0,
+   "pci_slot_height": "Half Height",
+   "pci_card": "mgmt2ethbaset",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.eth5",
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    2233,
+    123
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 3,
+   "pci_slot_height": "Half Height",
+   "pci_card": "2fc",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.fc12",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    2331,
+    123
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 3,
+   "pci_slot_height": "Half Height",
+   "pci_card": "2fc",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.fc13",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1477,
+    123
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 1,
+   "pci_slot_height": "Full Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.fc4",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1568,
+    123
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 1,
+   "pci_slot_height": "Full Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.fc5",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1657,
+    123
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 1,
+   "pci_slot_height": "Full Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.fc6",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1749,
+    123
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 1,
+   "pci_slot_height": "Full Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.fc7",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    671,
+    688
+   ],
+   "name": "ct1.eth0",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "50g",
+    "100g"
+   ],
+   "port_type": "eth_roce",
+   "services": [
+    "shelf"
+   ],
+   "symbol_name": "Shelf",
+   "symbol_shape": "triangle_down",
+   "symbol_color": "#FCDC4D"
+  },
+  {
+   "loc": [
+    786,
+    688
+   ],
+   "name": "ct1.eth1",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "50g",
+    "100g"
+   ],
+   "port_type": "eth_roce",
+   "services": [
+    "shelf"
+   ],
+   "symbol_name": "Shelf",
+   "symbol_shape": "triangle_down",
+   "symbol_color": "#FCDC4D"
+  },
+  {
+   "loc": [
+    902,
+    688
+   ],
+   "name": "ct1.eth2",
+   "port_connector": "sfp",
+   "port_sfp_connector": "LC",
+   "port_sfp_present": true,
+   "port_sfp_speeds": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "replication",
+    "data"
+   ],
+   "symbol_name": "Replication",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#934DD6"
+  },
+  {
+   "loc": [
+    990,
+    688
+   ],
+   "name": "ct1.eth3",
+   "port_connector": "sfp",
+   "port_sfp_connector": "LC",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "10g"
+   ],
+   "port_speeds": [
+    "10g",
+    "25g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "replication",
+    "data"
+   ],
+   "symbol_name": "Replication",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#934DD6"
+  },
+  {
+   "loc": [
+    1945,
+    600
+   ],
+   "name": "ct1.eth4",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    834,
+    501
+   ],
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g",
+    "10g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "pci_slot": 0,
+   "pci_slot_height": "Half Height",
+   "pci_card": "mgmt2ethbaset",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.eth5",
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    2233,
+    501
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 3,
+   "pci_slot_height": "Half Height",
+   "pci_card": "2fc",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.fc12",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    2331,
+    501
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 3,
+   "pci_slot_height": "Half Height",
+   "pci_card": "2fc",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.fc13",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1477,
+    501
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 1,
+   "pci_slot_height": "Full Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.fc4",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1568,
+    501
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 1,
+   "pci_slot_height": "Full Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.fc5",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1657,
+    501
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 1,
+   "pci_slot_height": "Full Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.fc6",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1749,
+    501
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 1,
+   "pci_slot_height": "Full Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.fc7",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  }
+ ]
+}

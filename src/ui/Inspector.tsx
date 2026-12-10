@@ -1,0 +1,801 @@
+import { useState } from 'react';
+import { CATEGORIES, category } from '../catalog/categories';
+import { catalogModel, modelsForRole } from '../catalog/devices';
+import { CABLES, OPTICS, cable as cableById, formFactorFits, isPluggableCage } from '../catalog/media';
+import { portDisplayName, resolveEndpoint, validateConnection } from '../cabling/validate';
+import { buildPortMap, portTypeLabel } from '../export/portmap';
+import { changeCatalogModel } from '../model/factory';
+import { naturalCompare } from '../model/ids';
+import { isRangeFree } from '../model/rack';
+import type { AutoCableOptions, CategoryId, Connection, Device, DeviceRole, PortDef, Project } from '../model/types';
+import { fetchPureDevice } from '../pure/client';
+import { parsePureUrl, PureUrlError, withFace } from '../pure/url';
+import { applyDefaultMedia, connectionsAt, deleteDevice, moveEndpoint, moveTargetState, pruneDanglingConnections } from '../state/operations';
+import { store, useStore } from '../state/store';
+import { Check, Field, Icon, Select, Seg, TextInput, type Option } from './common';
+import { ROLE_LABEL, useIssues } from './hooks';
+import { DATA_MEDIA_OPTIONS } from './routingOptions';
+
+export function Inspector() {
+  const selection = useStore((s) => s.selection);
+  const project = useStore((s) => s.project);
+  let body: React.ReactNode;
+  if (selection?.type === 'connection') {
+    const conn = project.connections.find((c) => c.id === selection.id);
+    body = conn ? <ConnectionInspector conn={conn} project={project} /> : <ProjectInspector />;
+  } else if (selection?.type === 'device') {
+    const dev = project.devices.find((d) => d.id === selection.id);
+    body = dev ? <DeviceInspector device={dev} project={project} /> : <ProjectInspector />;
+  } else if (selection?.type === 'port') {
+    const dev = project.devices.find((d) => d.id === selection.deviceId);
+    const port = dev?.ports.find((p) => p.id === selection.portId);
+    body = dev && port ? <PortInspector device={dev} port={port} project={project} /> : <ProjectInspector />;
+  } else {
+    body = <ProjectInspector />;
+  }
+  return (
+    <div className="panel-body" data-testid="inspector">
+      {body}
+    </div>
+  );
+}
+
+function Header({ title, color, onClose }: { title: string; color?: string; onClose?: () => void }) {
+  return (
+    <div className="inspector-head">
+      {color && <span className="swatch" style={{ background: color, width: 14, height: 14 }} />}
+      <div className="title">{title}</div>
+      {onClose && (
+        <button type="button" className="btn small ghost" onClick={onClose} aria-label="Close inspector">
+          ✕
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- project
+
+function ProjectInspector() {
+  const project = useStore((s) => s.project);
+  const issues = useIssues();
+  const commit = store.getState().commit;
+  const errors = issues.filter((i) => i.severity === 'error').length;
+  const warnings = issues.length - errors;
+  const autoCount = project.connections.filter((c) => c.auto).length;
+  const opts = project.autoOptions;
+  const setOpt = <K extends keyof AutoCableOptions>(k: K, v: AutoCableOptions[K]) =>
+    commit((p) => {
+      p.autoOptions = { ...p.autoOptions, [k]: v };
+    });
+
+  return (
+    <>
+      <Header title="Project" />
+      <Field label="Project name" htmlFor="pi-name">
+        <TextInput id="pi-name" value={project.name} onCommit={(v) => commit((p) => void (p.name = v.trim() || 'New rack'))} />
+      </Field>
+      <div className="row">
+        <Field label="Rack name" htmlFor="pi-rack">
+          <TextInput id="pi-rack" value={project.rack.name} onCommit={(v) => commit((p) => void (p.rack.name = v.trim() || 'Rack 1'))} />
+        </Field>
+        <Field label="Rack height">
+          <Select
+            ariaLabel="Rack height"
+            value={project.rack.heightRu}
+            onChange={(h) => {
+              const top = project.devices.reduce((m, d) => Math.max(m, d.ru + d.heightRu - 1), 0);
+              if (h < top) {
+                store.getState().toast('error', `Devices reach U${top}; move them down before shrinking the rack to ${h}U.`);
+                return;
+              }
+              commit((p) => void (p.rack.heightRu = h));
+            }}
+            options={[24, 42, 45, 47, 48, 52].map((n) => ({ value: n, label: `${n}U` }))}
+          />
+        </Field>
+      </div>
+      <Field label="Notes" htmlFor="pi-notes">
+        <textarea
+          id="pi-notes"
+          className="input"
+          defaultValue={project.notes}
+          key={project.id + project.notes}
+          onBlur={(e) => e.target.value !== project.notes && commit((p) => void (p.notes = e.target.value))}
+        />
+      </Field>
+      <dl className="kv">
+        <dt>Devices</dt>
+        <dd>{project.devices.length}</dd>
+        <dt>Cables</dt>
+        <dd>
+          {project.connections.length} ({autoCount} auto, {project.connections.length - autoCount} edited)
+        </dd>
+        <dt>Issues</dt>
+        <dd>
+          {errors ? <span className="badge error">{errors} errors</span> : null} {warnings ? <span className="badge warn">{warnings} warnings</span> : null}
+          {!issues.length && <span style={{ color: 'var(--ok)' }}>None</span>}
+          {issues.length > 0 && (
+            <button type="button" className="btn small ghost" onClick={() => store.getState().setMainView('issues')}>
+              Review
+            </button>
+          )}
+        </dd>
+      </dl>
+
+      <div className="section">
+        <h3>
+          <Icon name="wand" size={14} /> Auto-cabling
+        </h3>
+        <div className="row">
+          <Field label="Mgmt / controller">
+            <Seg
+              ariaLabel="Management cables per controller"
+              value={opts.mgmtPerController}
+              onChange={(v) => setOpt('mgmtPerController', v)}
+              options={[1, 2].map((n) => ({ value: n as 1 | 2, label: String(n) }))}
+            />
+          </Field>
+        </div>
+        <div className="row">
+          <Field label="FC ports">
+            <Select
+              ariaLabel="FC ports per controller"
+              value={opts.fcPortsPerController}
+              onChange={(v) => setOpt('fcPortsPerController', v)}
+              options={LIMIT_OPTS}
+            />
+          </Field>
+          <Field label="Eth data ports">
+            <Select
+              ariaLabel="Ethernet ports per controller"
+              value={opts.ethPortsPerController}
+              onChange={(v) => setOpt('ethPortsPerController', v)}
+              options={LIMIT_OPTS}
+            />
+          </Field>
+        </div>
+        <Field label="Ethernet media">
+          <Select ariaLabel="Ethernet media" value={opts.dataMedia} onChange={(v) => setOpt('dataMedia', v)} options={DATA_MEDIA_OPTIONS} />
+        </Field>
+        <Check checked={opts.includeReplication} onChange={(v) => setOpt('includeReplication', v)}>
+          Replication ports
+        </Check>
+        <Check checked={opts.includeShelf} onChange={(v) => setOpt('includeShelf', v)}>
+          Expansion shelves
+        </Check>
+        <Check checked={opts.switchMgmt} onChange={(v) => setOpt('switchMgmt', v)}>
+          Switch mgmt ports
+        </Check>
+        <div className="btn-row" style={{ marginTop: 8 }}>
+          <button
+            type="button"
+            className="btn primary small"
+            disabled={!project.devices.length}
+            onClick={() => store.getState().runAutoCable()}
+            data-testid="rerun-auto"
+          >
+            Re-run auto-cabling
+          </button>
+          <button
+            type="button"
+            className="btn small"
+            disabled={!autoCount}
+            onClick={() => {
+              store.getState().commit((p) => void (p.connections = p.connections.filter((c) => !c.auto)));
+              store.getState().toast('info', `Removed ${autoCount} auto-generated cables.`);
+            }}
+          >
+            Clear auto cables
+          </button>
+        </div>
+        <p className="faint small" style={{ marginBottom: 0 }}>
+          Cables you edited or moved are kept, and their ports are never reused.
+        </p>
+      </div>
+    </>
+  );
+}
+
+const LIMIT_OPTS: Option<number>[] = [
+  { value: 0, label: 'All' },
+  { value: 1, label: '1 / ctrl' },
+  { value: 2, label: '2 / ctrl' },
+  { value: 4, label: '4 / ctrl' },
+  { value: 6, label: '6 / ctrl' },
+];
+
+// ---------------------------------------------------------------- device
+
+function DeviceInspector({ device, project }: { device: Device; project: Project }) {
+  const s = store.getState();
+  const [reloading, setReloading] = useState(false);
+  const [urlDraft, setUrlDraft] = useState<string | null>(null);
+  const [portFilter, setPortFilter] = useState('');
+  const m = device.kind === 'catalog' ? catalogModel(device.model) : undefined;
+  const conns = project.connections.filter((c) => c.a.deviceId === device.id || c.b.deviceId === device.id);
+
+  const reload = async (url: string) => {
+    setReloading(true);
+    try {
+      const r = await fetchPureDevice(url);
+      let removed = 0;
+      s.commit((p) => {
+        const d = p.devices.find((x) => x.id === device.id)!;
+        d.ports = r.ports;
+        d.width = r.width;
+        d.pure = r.source;
+        d.model = r.source.model;
+        // A height change may overlap a neighbour; validation reports it so the user can move devices.
+        d.heightRu = r.source.ru;
+        removed = pruneDanglingConnections(p);
+      });
+      s.ensureImages(r.source.url);
+      setUrlDraft(null);
+      s.toast(
+        removed ? 'info' : 'success',
+        `Reloaded ${device.name} (${r.ports.length} ports).${removed ? ` ${removed} cable(s) to removed ports were deleted.` : ''}`,
+      );
+    } catch (e) {
+      s.toast('error', e instanceof Error ? e.message : String(e));
+    } finally {
+      setReloading(false);
+    }
+  };
+
+  const ports = [...device.ports]
+    .sort((a, b) => naturalCompare(a.name, b.name))
+    .filter((p) => !portFilter || `${p.name} ${device.portLabels[p.id] ?? ''}`.toLowerCase().includes(portFilter.toLowerCase()));
+
+  return (
+    <>
+      <Header title={device.name} onClose={() => s.select(null)} />
+      <Field label="Name (used in port maps)" htmlFor="di-name">
+        <TextInput
+          id="di-name"
+          value={device.name}
+          validate={(v) => v.trim().length > 0}
+          onCommit={(v) => s.commit((p) => void (p.devices.find((d) => d.id === device.id)!.name = v.trim()))}
+        />
+      </Field>
+      <div className="row">
+        <Field label="Role">
+          <Select<DeviceRole>
+            ariaLabel="Role"
+            value={device.role}
+            onChange={(role) => s.commit((p) => void (p.devices.find((d) => d.id === device.id)!.role = role))}
+            options={(['array', 'mgmt', 'fc', 'data', 'patch', 'other'] as DeviceRole[]).map((r) => ({ value: r, label: ROLE_LABEL[r]! }))}
+          />
+        </Field>
+        <Field label={`Bottom U (${device.heightRu}U tall)`} htmlFor="di-ru">
+          <TextInput
+            id="di-ru"
+            value={String(device.ru)}
+            validate={(v) => /^\d+$/.test(v) && isRangeFree(project.devices, Number(v), device.heightRu, project.rack.heightRu, device.id)}
+            onCommit={(v) => s.commit((p) => void (p.devices.find((d) => d.id === device.id)!.ru = Number(v)))}
+          />
+        </Field>
+      </div>
+      {m && (
+        <>
+          <Field label="Model" hint={m.description}>
+            <Select
+              ariaLabel="Model"
+              value={device.model}
+              onChange={(modelId) => {
+                const nm = catalogModel(modelId)!;
+                if (nm.heightRu !== device.heightRu && !isRangeFree(project.devices, device.ru, nm.heightRu, project.rack.heightRu, device.id)) {
+                  s.toast('error', `${nm.label} needs ${nm.heightRu}U; free the space above ${device.name} first.`);
+                  return;
+                }
+                let removed = 0;
+                s.commit((p) => {
+                  const i = p.devices.findIndex((d) => d.id === device.id);
+                  p.devices[i] = { ...changeCatalogModel(p.devices[i]!, modelId), portLabels: p.devices[i]!.portLabels };
+                  removed = pruneDanglingConnections(p);
+                  for (const c of p.connections) {
+                    if ((c.a.deviceId === device.id || c.b.deviceId === device.id) && validateConnection(p, c).some((f) => f.severity === 'error'))
+                      applyDefaultMedia(p, c);
+                  }
+                });
+                s.toast('info', `Changed to ${nm.label}.${removed ? ` ${removed} cable(s) to ports that no longer exist were removed.` : ''}`);
+              }}
+              options={[...new Set([...modelsForRole(device.role === 'array' ? 'other' : device.role), m])].map((x) => ({ value: x.id, label: x.label }))}
+            />
+          </Field>
+          <Field label="Ports face" hint="Which side of the rack the ports are on. Cables to the other face show as pass-throughs.">
+            <Seg
+              ariaLabel="Ports face"
+              value={device.portsFace}
+              onChange={(portsFace) => s.commit((p) => void (p.devices.find((d) => d.id === device.id)!.portsFace = portsFace))}
+              options={[
+                { value: 'rear', label: 'Rear' },
+                { value: 'front', label: 'Front' },
+              ]}
+            />
+          </Field>
+        </>
+      )}
+      {device.pure && (
+        <div className="section">
+          <h3>purerackdiagram</h3>
+          <dl className="kv">
+            <dt>Model</dt>
+            <dd>{device.model.toUpperCase()}</dd>
+            <dt>Height</dt>
+            <dd>{device.heightRu}U</dd>
+            <dt>Ports</dt>
+            <dd>{device.ports.length}</dd>
+          </dl>
+          {urlDraft === null ? (
+            <div className="btn-row">
+              <a className="btn small" href={withFace(device.pure.url, 'rear')} target="_blank" rel="noreferrer">
+                <Icon name="link" size={13} /> Open image
+              </a>
+              <button type="button" className="btn small" disabled={reloading} onClick={() => void reload(device.pure!.url)}>
+                <Icon name="refresh" size={13} /> {reloading ? 'Reloading…' : 'Reload'}
+              </button>
+              <button type="button" className="btn small" onClick={() => setUrlDraft(device.pure!.url)}>
+                Change link
+              </button>
+            </div>
+          ) : (
+            <>
+              <textarea className="input mono" rows={4} value={urlDraft} onChange={(e) => setUrlDraft(e.target.value)} aria-label="purerackdiagram link" />
+              <div className="btn-row" style={{ marginTop: 6 }}>
+                <button
+                  type="button"
+                  className="btn primary small"
+                  disabled={reloading}
+                  onClick={() => {
+                    try {
+                      void reload(parsePureUrl(urlDraft).url);
+                    } catch (e) {
+                      s.toast('error', e instanceof PureUrlError ? e.message : String(e));
+                    }
+                  }}
+                >
+                  Apply
+                </button>
+                <button type="button" className="btn small" onClick={() => setUrlDraft(null)}>
+                  Cancel
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="section">
+        <h3>
+          Ports <span className="badge">{device.ports.length}</span> <span className="badge">{conns.length} cables</span>
+        </h3>
+        {device.ports.length > 12 && (
+          <input
+            className="input"
+            placeholder="Filter ports…"
+            value={portFilter}
+            onChange={(e) => setPortFilter(e.target.value)}
+            style={{ marginBottom: 6 }}
+            aria-label="Filter ports"
+          />
+        )}
+        <table className="port-table">
+          <tbody>
+            {ports.map((p) => {
+              const users = connectionsAt(project, device.id, p.id);
+              const other = users[0] ? resolveEndpoint(project, users[0].conn[users[0].end === 'a' ? 'b' : 'a']) : undefined;
+              return (
+                <tr
+                  key={p.id}
+                  onClick={(e) =>
+                    (e.target as HTMLElement).tagName !== 'INPUT' &&
+                    (users[0] ? s.select({ type: 'connection', id: users[0].conn.id }) : s.select({ type: 'port', deviceId: device.id, portId: p.id }))
+                  }
+                >
+                  <td className="mono" title={portTypeLabel(p)}>
+                    {p.name}
+                  </td>
+                  <td style={{ width: 110 }}>
+                    <TextInput
+                      className="input alias"
+                      ariaLabel={`Label for ${p.name}`}
+                      value={device.portLabels[p.id] ?? ''}
+                      placeholder="label"
+                      onCommit={(v) =>
+                        s.commit((proj) => {
+                          const d = proj.devices.find((x) => x.id === device.id)!;
+                          if (v.trim()) d.portLabels[p.id] = v.trim();
+                          else delete d.portLabels[p.id];
+                        })
+                      }
+                    />
+                  </td>
+                  <td className="small" style={{ color: users.length ? category(users[0]!.conn.category).color : 'var(--faint)' }}>
+                    {other ? `→ ${other.device.name} ${portDisplayName(other.device, other.port)}${users.length > 1 ? ` +${users.length - 1}` : ''}` : '—'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <button
+        type="button"
+        className="btn danger block"
+        onClick={() => {
+          s.commit((p) => deleteDevice(p, device.id));
+          s.select(null);
+          s.toast('info', `Deleted ${device.name} and ${conns.length} cable(s). Undo with Ctrl/⌘+Z.`);
+        }}
+      >
+        <Icon name="trash" size={14} /> Delete device
+      </button>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- port
+
+function PortInspector({ device, port, project }: { device: Device; port: PortDef; project: Project }) {
+  const s = store.getState();
+  const users = connectionsAt(project, device.id, port.id);
+  return (
+    <>
+      <Header title={`${device.name} · ${portDisplayName(device, port)}`} onClose={() => s.select(null)} />
+      <dl className="kv">
+        <dt>Port</dt>
+        <dd className="mono">{port.name}</dd>
+        <dt>Type</dt>
+        <dd>{portTypeLabel(port)}</dd>
+        {port.services.length > 0 && (
+          <>
+            <dt>Services</dt>
+            <dd>{port.services.join(', ')}</dd>
+          </>
+        )}
+        {port.shippedOpticSpeed && (
+          <>
+            <dt>Shipped optic</dt>
+            <dd>{port.shippedOpticSpeed.toUpperCase()}</dd>
+          </>
+        )}
+        {port.pciCard && (
+          <>
+            <dt>PCI</dt>
+            <dd>
+              Slot {port.pciSlot} · {port.pciCard}
+            </dd>
+          </>
+        )}
+      </dl>
+      <Field label="Label" hint="Shown in the port map instead of the port name.">
+        <TextInput
+          ariaLabel="Port label"
+          value={device.portLabels[port.id] ?? ''}
+          placeholder={port.name}
+          onCommit={(v) =>
+            s.commit((p) => {
+              const d = p.devices.find((x) => x.id === device.id)!;
+              if (v.trim()) d.portLabels[port.id] = v.trim();
+              else delete d.portLabels[port.id];
+            })
+          }
+        />
+      </Field>
+      {users.length ? (
+        <div className="list">
+          {users.map((u) => {
+            const o = resolveEndpoint(project, u.conn[u.end === 'a' ? 'b' : 'a']);
+            return (
+              <button key={u.conn.id} type="button" className="list-item" onClick={() => s.select({ type: 'connection', id: u.conn.id })}>
+                <span className="swatch" style={{ background: category(u.conn.category).color }} />
+                <span className="grow">{o ? `${o.device.name} ${portDisplayName(o.device, o.port)}` : '?'}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="btn primary block"
+          onClick={() => {
+            s.setTool('connect');
+            s.setConnectFrom({ deviceId: device.id, portId: port.id });
+          }}
+        >
+          <Icon name="cable" size={14} /> Start a cable from this port
+        </button>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- connection
+
+function opticOptions(port: PortDef | undefined, current: string | null): Option<string>[] {
+  const none: Option<string> = { value: '', label: port && isPluggableCage(port.cage) ? 'None (DAC / AOC / integrated)' : 'None' };
+  if (!port || !isPluggableCage(port.cage)) {
+    const opts = [none];
+    if (current) opts.push({ value: current, label: `${OPTICS.find((o) => o.id === current)?.label ?? current} (invalid here)` });
+    return opts;
+  }
+  const fit = OPTICS.filter((o) => formFactorFits(o.formFactor, port.cage) && (port.protocol === 'passive' || o.protocol === port.protocol));
+  const opts: Option<string>[] = [none, ...fit.map((o) => ({ value: o.id, label: `${o.label} · ${o.connector}`, group: o.formFactor.toUpperCase() }))];
+  if (current && !fit.some((o) => o.id === current))
+    opts.push({ value: current, label: `${OPTICS.find((o) => o.id === current)?.label ?? current} (does not fit)`, group: 'Current' });
+  return opts;
+}
+
+const CABLE_OPTIONS: Option<string>[] = CABLES.map((c) => ({
+  value: c.id,
+  label: c.label,
+  group: { copper: 'Copper', fiber: 'Fiber', dac: 'DAC', aoc: 'AOC', sas: 'SAS' }[c.kind],
+}));
+
+/** Apply a change to a connection and, for breakouts, keep sibling legs on the same trunk in sync. */
+function updateConn(id: string, mutate: (c: Connection, p: Project) => void, syncTrunk?: (sibling: Connection, source: Connection) => void) {
+  store.getState().commit((p) => {
+    const c = p.connections.find((x) => x.id === id);
+    if (!c) return;
+    mutate(c, p);
+    c.auto = false;
+    if (syncTrunk) {
+      const trunkEnd = c.a.lane !== undefined ? 'a' : c.b.lane !== undefined ? 'b' : undefined;
+      if (trunkEnd) {
+        const ep = c[trunkEnd];
+        for (const u of connectionsAt(p, ep.deviceId, ep.portId)) {
+          if (u.conn.id !== c.id && u.conn[u.end].lane !== undefined) {
+            syncTrunk(u.conn, c);
+            u.conn.auto = false;
+          }
+        }
+      }
+    }
+  });
+}
+
+function EndEditor({ conn, end, project }: { conn: Connection; end: 'a' | 'b'; project: Project }) {
+  const ep = conn[end];
+  const r = resolveEndpoint(project, ep);
+  const device = r?.device;
+  const port = r?.port;
+  const cb = cableById(conn.cable);
+  const isTrunk = ep.lane !== undefined;
+
+  const portOptions: Option<string>[] = device
+    ? [...device.ports]
+        .sort((a, b) => naturalCompare(a.name, b.name))
+        .map((p) => {
+          const state = p.id === ep.portId ? 'compatible' : moveTargetState(project, conn, end, { device, port: p });
+          const suffix = state === 'incompatible' ? ' (not compatible)' : state === 'swap' ? ' (in use → swap)' : '';
+          return { value: p.id, label: `${portDisplayName(device, p)} · ${portTypeLabel(p)}${suffix}`, disabled: state === 'incompatible' };
+        })
+    : [];
+
+  return (
+    <div className="end-card">
+      <div className="end-title">
+        <span>End {end.toUpperCase()}</span>
+        {device && <span className="faint">U{device.ru}</span>}
+      </div>
+      <Field label="Device">
+        <Select
+          ariaLabel={`End ${end} device`}
+          value={ep.deviceId}
+          onChange={(deviceId) => {
+            const d = project.devices.find((x) => x.id === deviceId);
+            if (!d) return;
+            const sorted = [...d.ports].sort((a, b) => naturalCompare(a.name, b.name));
+            const states = new Map(sorted.map((p) => [p.id, moveTargetState(project, conn, end, { device: d, port: p })]));
+            const free =
+              sorted.find((p) => states.get(p.id) === 'compatible' && (!port || p.cage === port.cage)) ??
+              sorted.find((p) => states.get(p.id) === 'compatible') ??
+              sorted.find((p) => states.get(p.id) === 'swap');
+            if (!free) {
+              store.getState().toast('error', `${d.name} has no port that can take this cable.`);
+              return;
+            }
+            store.getState().commit((p) => moveEndpoint(p, conn.id, end, { deviceId, portId: free.id }));
+          }}
+          options={[...project.devices].sort((a, b) => b.ru - a.ru).map((d) => ({ value: d.id, label: `${d.name} (U${d.ru})` }))}
+        />
+      </Field>
+      <Field label="Port">
+        <Select
+          ariaLabel={`End ${end} port`}
+          value={ep.portId}
+          onChange={(portId) => store.getState().commit((p) => moveEndpoint(p, conn.id, end, { deviceId: ep.deviceId, portId }))}
+          options={portOptions}
+        />
+      </Field>
+      <Field label="Optic / transceiver">
+        <Select
+          ariaLabel={`End ${end} optic`}
+          value={ep.optic ?? ''}
+          onChange={(v) =>
+            updateConn(
+              conn.id,
+              (c) => void (c[end] = { ...c[end], optic: v || null }),
+              isTrunk ? (sib, src) => void (sib[sib.a.lane !== undefined ? 'a' : 'b'].optic = src[end].optic) : undefined,
+            )
+          }
+          options={opticOptions(port, ep.optic)}
+        />
+      </Field>
+      {cb?.breakoutLanes && isTrunk && (
+        <Field label="Breakout lane">
+          <Select
+            ariaLabel={`End ${end} lane`}
+            value={ep.lane!}
+            onChange={(lane) => updateConn(conn.id, (c) => void (c[end] = { ...c[end], lane }))}
+            options={Array.from({ length: cb.breakoutLanes }, (_, i) => ({ value: i + 1, label: `Lane ${i + 1}` }))}
+          />
+        </Field>
+      )}
+    </div>
+  );
+}
+
+function ConnectionInspector({ conn, project }: { conn: Connection; project: Project }) {
+  const s = store.getState();
+  const c = category(conn.category);
+  const findings = validateConnection(project, conn);
+  const cableId = buildPortMap(project).find((r) => r.connId === conn.id)?.cableId ?? '';
+  const cb = cableById(conn.cable);
+  const trunkEnd = conn.a.lane !== undefined ? 'a' : conn.b.lane !== undefined ? 'b' : undefined;
+
+  return (
+    <>
+      <Header title={`Cable ${cableId}`} color={c.color} onClose={() => s.select(null)} />
+      {findings.length > 0 && (
+        <div className={`note ${findings.some((f) => f.severity === 'error') ? 'error' : 'warn'}`} role="status">
+          {findings.map((f, i) => (
+            <div key={i}>• {f.message}</div>
+          ))}
+        </div>
+      )}
+      <EndEditor conn={conn} end="a" project={project} />
+      <EndEditor conn={conn} end="b" project={project} />
+      <Field
+        label="Cable"
+        hint={
+          cb?.breakoutLanes
+            ? `Breakout: the lane is set on the ${trunkEnd ? trunkEnd.toUpperCase() : 'trunk'} end. All legs on one trunk port share the cable.`
+            : undefined
+        }
+      >
+        <Select
+          ariaLabel="Cable"
+          value={conn.cable}
+          onChange={(cable) =>
+            updateConn(
+              conn.id,
+              (x, p) => {
+                const nb = cableById(cable);
+                x.cable = cable;
+                if (nb?.breakoutLanes && x.a.lane === undefined && x.b.lane === undefined) {
+                  // Put the lane on the QSFP-family end.
+                  const rb = resolveEndpoint(p, x.b);
+                  const end = rb && (rb.port.cage === 'qsfp' || rb.port.cage === 'qsfpdd') ? 'b' : 'a';
+                  x[end] = { ...x[end], lane: 1 };
+                }
+                if (!nb?.breakoutLanes) {
+                  delete x.a.lane;
+                  delete x.b.lane;
+                }
+              },
+              trunkEnd ? (sib) => void (sib.cable = cable) : undefined,
+            )
+          }
+          options={CABLE_OPTIONS}
+        />
+      </Field>
+      <div className="row">
+        <Field label="Type">
+          <Select<CategoryId>
+            ariaLabel="Cable type category"
+            value={conn.category}
+            onChange={(v) => updateConn(conn.id, (x) => void (x.category = v))}
+            options={CATEGORIES.map((k) => ({ value: k.id, label: k.label }))}
+          />
+        </Field>
+        <Field label="Fabric">
+          <Select
+            ariaLabel="Fabric"
+            value={conn.fabric ?? ''}
+            onChange={(v) =>
+              updateConn(conn.id, (x) => {
+                if (v) x.fabric = v as 'A' | 'B';
+                else delete x.fabric;
+              })
+            }
+            options={[
+              { value: '', label: '—' },
+              { value: 'A', label: 'A' },
+              { value: 'B', label: 'B' },
+            ]}
+          />
+        </Field>
+      </div>
+      <div className="row">
+        <Field label="Cable ID / label">
+          <TextInput
+            ariaLabel="Cable label"
+            value={conn.label ?? ''}
+            placeholder={cableId}
+            onCommit={(v) =>
+              updateConn(conn.id, (x) => {
+                if (v.trim()) x.label = v.trim();
+                else delete x.label;
+              })
+            }
+          />
+        </Field>
+        <Field label="Length (m)">
+          <TextInput
+            ariaLabel="Length in meters"
+            value={conn.lengthM !== undefined ? String(conn.lengthM) : ''}
+            validate={(v) => v === '' || (/^\d+(\.\d+)?$/.test(v) && Number(v) <= 10000)}
+            onCommit={(v) =>
+              updateConn(conn.id, (x) => {
+                if (v === '') delete x.lengthM;
+                else x.lengthM = Number(v);
+              })
+            }
+          />
+        </Field>
+      </div>
+      <Field label="Notes">
+        <TextInput
+          ariaLabel="Notes"
+          value={conn.notes ?? ''}
+          onCommit={(v) =>
+            updateConn(conn.id, (x) => {
+              if (v.trim()) x.notes = v.trim();
+              else delete x.notes;
+            })
+          }
+        />
+      </Field>
+      <div className="btn-row" style={{ marginBottom: 10 }}>
+        <button
+          type="button"
+          className="btn small"
+          title="Swap ends A and B"
+          onClick={() =>
+            updateConn(conn.id, (x) => {
+              const a = x.a;
+              x.a = x.b;
+              x.b = a;
+            })
+          }
+        >
+          <Icon name="swap" size={13} /> Swap ends
+        </button>
+        <button
+          type="button"
+          className="btn small"
+          title="Pick optics and cable for these ports"
+          onClick={() => updateConn(conn.id, (x, p) => applyDefaultMedia(p, x))}
+        >
+          <Icon name="wand" size={13} /> Default media
+        </button>
+      </div>
+      <p className="faint small">
+        {conn.auto ? 'Created by auto-cabling. Editing it keeps it on re-runs.' : 'Edited or drawn by hand: kept when auto-cabling re-runs.'}
+      </p>
+      <button
+        type="button"
+        className="btn danger block"
+        onClick={() => {
+          s.commit((p) => void (p.connections = p.connections.filter((x) => x.id !== conn.id)));
+          s.select(null);
+        }}
+      >
+        <Icon name="trash" size={14} /> Delete cable
+      </button>
+    </>
+  );
+}

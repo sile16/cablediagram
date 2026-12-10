@@ -1,0 +1,171 @@
+/**
+ * Pure project transformations used by the store. Each takes a mutable draft
+ * (already cloned by the store) so they are easy to unit test.
+ */
+
+import { cable as cableById } from '../catalog/media';
+import { chooseBreakoutMedia, chooseMedia } from '../cabling/media';
+import { portsCompatible } from '../cabling/autocable';
+import { portKey, resolveEndpoint, validateConnection } from '../cabling/validate';
+import { uid } from '../model/ids';
+import type { CategoryId, Connection, Device, Endpoint, PortDef, Project } from '../model/types';
+
+export function inferCategory(a: PortDef, b: PortDef): CategoryId {
+  const ports = [a, b];
+  if (ports.some((p) => p.protocol === 'fc')) return 'fc';
+  if (ports.some((p) => p.protocol === 'sas') || ports.some((p) => p.services.includes('shelf'))) return 'shelf';
+  if (ports.some((p) => p.services.includes('chassis uplink') || p.services.includes('Cross Connect'))) return 'uplink';
+  if (ports.some((p) => p.services[0] === 'replication')) return 'replication';
+  if (ports.some((p) => p.cage === 'rj45' && p.services.includes('management'))) return 'mgmt';
+  if (ports.every((p) => p.cage === 'rj45')) return 'mgmt';
+  return 'eth';
+}
+
+/** Connections using a port. */
+export function connectionsAt(project: Project, deviceId: string, portId: string): { conn: Connection; end: 'a' | 'b' }[] {
+  const out: { conn: Connection; end: 'a' | 'b' }[] = [];
+  for (const conn of project.connections) {
+    if (conn.a.deviceId === deviceId && conn.a.portId === portId) out.push({ conn, end: 'a' });
+    if (conn.b.deviceId === deviceId && conn.b.portId === portId) out.push({ conn, end: 'b' });
+  }
+  return out;
+}
+
+/** Re-pick optics and cable for a connection from its current ports. */
+export function applyDefaultMedia(project: Project, conn: Connection): void {
+  const ra = resolveEndpoint(project, conn.a);
+  const rb = resolveEndpoint(project, conn.b);
+  if (!ra || !rb) return;
+  const opts = project.autoOptions;
+  const breakoutAtB =
+    conn.b.lane !== undefined || (ra.port.cage === 'sfp' && (rb.port.cage === 'qsfp' || rb.port.cage === 'qsfpdd') && ra.port.protocol === 'eth');
+  const breakoutAtA =
+    conn.a.lane !== undefined || (rb.port.cage === 'sfp' && (ra.port.cage === 'qsfp' || ra.port.cage === 'qsfpdd') && rb.port.protocol === 'eth');
+  if (breakoutAtB) {
+    const m = chooseBreakoutMedia(ra.port, rb.port, opts);
+    conn.a = { ...conn.a, optic: m.opticA };
+    delete conn.a.lane;
+    conn.b = { ...conn.b, optic: m.opticB, lane: conn.b.lane ?? nextFreeLane(project, conn.b, conn.id) };
+    conn.cable = m.cable;
+  } else if (breakoutAtA) {
+    const m = chooseBreakoutMedia(rb.port, ra.port, opts);
+    conn.b = { ...conn.b, optic: m.opticA };
+    delete conn.b.lane;
+    conn.a = { ...conn.a, optic: m.opticB, lane: conn.a.lane ?? nextFreeLane(project, conn.a, conn.id) };
+    conn.cable = m.cable;
+  } else {
+    const m = chooseMedia(ra.port, rb.port, opts);
+    conn.a = { deviceId: conn.a.deviceId, portId: conn.a.portId, optic: m.opticA };
+    conn.b = { deviceId: conn.b.deviceId, portId: conn.b.portId, optic: m.opticB };
+    conn.cable = m.cable;
+  }
+}
+
+function nextFreeLane(project: Project, ep: Endpoint, ignoreId: string): number {
+  const used = new Set(
+    connectionsAt(project, ep.deviceId, ep.portId)
+      .filter((u) => u.conn.id !== ignoreId)
+      .map((u) => u.conn[u.end].lane)
+      .filter((l): l is number => l !== undefined),
+  );
+  for (let l = 1; l <= 8; l++) if (!used.has(l)) return l;
+  return 1;
+}
+
+export function createConnection(project: Project, a: { deviceId: string; portId: string }, b: { deviceId: string; portId: string }): Connection | undefined {
+  const ra = resolveEndpoint(project, { ...a, optic: null });
+  const rb = resolveEndpoint(project, { ...b, optic: null });
+  if (!ra || !rb) return undefined;
+  // Convention: storage (Pure) side is end A.
+  const swap = rb.device.kind === 'pure' && ra.device.kind !== 'pure';
+  const [ea, eb, pa, pb] = swap ? [b, a, rb.port, ra.port] : [a, b, ra.port, rb.port];
+  const conn: Connection = {
+    id: uid('c'),
+    a: { ...ea, optic: null },
+    b: { ...eb, optic: null },
+    cable: 'cat6',
+    category: inferCategory(pa, pb),
+    auto: false,
+  };
+  applyDefaultMedia(project, conn);
+  return conn;
+}
+
+/**
+ * Move one end of a connection to another port. If the target port is used by
+ * another (non-breakout) connection, the two connections swap ports. Media is
+ * re-picked when the new port needs different hardware.
+ */
+export function moveEndpoint(project: Project, connId: string, end: 'a' | 'b', target: { deviceId: string; portId: string }): void {
+  const conn = project.connections.find((c) => c.id === connId);
+  if (!conn) return;
+  const from = { deviceId: conn[end].deviceId, portId: conn[end].portId };
+  if (from.deviceId === target.deviceId && from.portId === target.portId) return;
+
+  const occupants = connectionsAt(project, target.deviceId, target.portId).filter((u) => u.conn.id !== connId);
+  for (const occ of occupants) {
+    occ.conn[occ.end] = { ...occ.conn[occ.end], deviceId: from.deviceId, portId: from.portId };
+    occ.conn.auto = false;
+    repickMedia(project, occ.conn, occ.end);
+  }
+  conn[end] = { ...conn[end], deviceId: target.deviceId, portId: target.portId };
+  conn.auto = false;
+  repickMedia(project, conn, end);
+}
+
+const hasErrors = (project: Project, conn: Connection) => validateConnection(project, conn).some((f) => f.severity === 'error');
+
+/**
+ * After `moved` changed ports, re-pick media only if the current media no longer
+ * fits — and keep the optic the user chose on the end that did not move
+ * whenever it still works with the new media.
+ */
+function repickMedia(project: Project, conn: Connection, moved: 'a' | 'b'): void {
+  if (!hasErrors(project, conn)) return;
+  const fixed = moved === 'a' ? 'b' : 'a';
+  const keptOptic = conn[fixed].optic;
+  applyDefaultMedia(project, conn);
+  if (conn[fixed].optic === keptOptic) return;
+  const picked = conn[fixed].optic;
+  conn[fixed] = { ...conn[fixed], optic: keptOptic };
+  if (hasErrors(project, conn)) conn[fixed] = { ...conn[fixed], optic: picked };
+}
+
+export function deleteDevice(project: Project, deviceId: string): void {
+  project.devices = project.devices.filter((d) => d.id !== deviceId);
+  project.connections = project.connections.filter((c) => c.a.deviceId !== deviceId && c.b.deviceId !== deviceId);
+}
+
+/** After replacing a device's ports (model change / reload), drop links to ports that no longer exist. */
+export function pruneDanglingConnections(project: Project): number {
+  const before = project.connections.length;
+  project.connections = project.connections.filter((c) => resolveEndpoint(project, c.a) && resolveEndpoint(project, c.b));
+  return before - project.connections.length;
+}
+
+export type PortState = 'free' | 'used' | 'compatible' | 'swap' | 'incompatible';
+
+/** How suitable is `target` as the new home for `end` of `conn` (for drag highlighting)? */
+export function moveTargetState(project: Project, conn: Connection, end: 'a' | 'b', target: { device: Device; port: PortDef }): PortState {
+  const other = resolveEndpoint(project, conn[end === 'a' ? 'b' : 'a']);
+  if (!other) return 'incompatible';
+  if (target.device.id === other.device.id && target.port.id === other.port.id) return 'incompatible';
+  const occupied = connectionsAt(project, target.device.id, target.port.id).filter((u) => u.conn.id !== conn.id);
+  if (!portsCompatible(other.port, target.port)) return 'incompatible';
+  // A swap moves the occupant to our old port: it must fit there too.
+  const here = resolveEndpoint(project, conn[end]);
+  for (const occ of occupied) {
+    const occOther = resolveEndpoint(project, occ.conn[occ.end === 'a' ? 'b' : 'a']);
+    if (here && occOther && !portsCompatible(occOther.port, here.port)) return 'incompatible';
+  }
+  return occupied.length ? 'swap' : 'compatible';
+}
+
+export function isPortUsed(project: Project, deviceId: string, portId: string): boolean {
+  const k = portKey(deviceId, portId);
+  return project.connections.some((c) => portKey(c.a.deviceId, c.a.portId) === k || portKey(c.b.deviceId, c.b.portId) === k);
+}
+
+export function isBreakout(conn: Connection): boolean {
+  return !!cableById(conn.cable)?.breakoutLanes;
+}

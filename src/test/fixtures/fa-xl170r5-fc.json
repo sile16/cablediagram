@@ -1,0 +1,457 @@
+{
+ "query": "model=fa-xl170r5&protocol=fc&face=back&datapacks=183/183",
+ "image_size": [
+  2859,
+  1302
+ ],
+ "config": {
+  "ru": 5,
+  "model_str": "fa-xl170r5"
+ },
+ "ports": [
+  {
+   "loc": [
+    837,
+    685
+   ],
+   "name": "ct0.eth0",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speeds": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    955,
+    685
+   ],
+   "name": "ct0.eth1",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speeds": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    1043,
+    520
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 3,
+   "pci_slot_height": "Full Height",
+   "pci_card": "2fc",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.fc12",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1141,
+    520
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 3,
+   "pci_slot_height": "Full Height",
+   "pci_card": "2fc",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.fc13",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1657,
+    405
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 4,
+   "pci_slot_height": "Half Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.fc16",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1747,
+    405
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 4,
+   "pci_slot_height": "Half Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.fc17",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1839,
+    405
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 4,
+   "pci_slot_height": "Half Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.fc18",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1931,
+    405
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 4,
+   "pci_slot_height": "Half Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct0",
+   "name": "ct0.fc19",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    837,
+    1163
+   ],
+   "name": "ct1.eth0",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speeds": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    955,
+    1163
+   ],
+   "name": "ct1.eth1",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speeds": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    1043,
+    1000
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 3,
+   "pci_slot_height": "Full Height",
+   "pci_card": "2fc",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.fc12",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1141,
+    1000
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 3,
+   "pci_slot_height": "Full Height",
+   "pci_card": "2fc",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.fc13",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1657,
+    885
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 4,
+   "pci_slot_height": "Half Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.fc16",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1747,
+    885
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 4,
+   "pci_slot_height": "Half Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.fc17",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1839,
+    885
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 4,
+   "pci_slot_height": "Half Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.fc18",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  },
+  {
+   "loc": [
+    1931,
+    885
+   ],
+   "port_connector": "sfp",
+   "port_sfp_connector": "lc",
+   "port_sfp_present": true,
+   "port_sfp_speed": [
+    "32g"
+   ],
+   "port_speeds": [
+    "32g",
+    "64g"
+   ],
+   "port_type": "fc",
+   "services": [
+    "data",
+    "replication"
+   ],
+   "pci_slot": 4,
+   "pci_slot_height": "Half Height",
+   "pci_card": "4fc",
+   "default_card": true,
+   "controller": "ct1",
+   "name": "ct1.fc19",
+   "symbol_name": "Fibre Channel",
+   "symbol_shape": "square",
+   "symbol_color": "#FE5000"
+  }
+ ]
+}

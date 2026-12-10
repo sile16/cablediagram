@@ -1,0 +1,262 @@
+{
+ "query": "model=fb-s200r2&face=back&no_of_blades=10&no_of_drives_per_blade=2&drive_size=48",
+ "image_size": [
+  2606,
+  1288
+ ],
+ "config": {
+  "ru": 5
+ },
+ "ports": [
+  {
+   "loc": [
+    350,
+    420
+   ],
+   "name": "fm0.eth1",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    463,
+    420
+   ],
+   "name": "fm0.eth2",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    572,
+    420
+   ],
+   "name": "fm0.eth3",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    687,
+    420
+   ],
+   "name": "fm0.eth4",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1149,
+    363
+   ],
+   "name": "fm0.eth5",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    350,
+    910
+   ],
+   "name": "fm1.eth1",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    463,
+    910
+   ],
+   "name": "fm1.eth2",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    572,
+    910
+   ],
+   "name": "fm1.eth3",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    687,
+    910
+   ],
+   "name": "fm1.eth4",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1149,
+    853
+   ],
+   "name": "fm1.eth5",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  }
+ ]
+}
