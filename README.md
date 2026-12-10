@@ -2,6 +2,8 @@
 
 Build a cabled diagram of a data-center rack in a few clicks. Pure Storage FlashArray and FlashBlade systems are pulled from purerackdiagram (image, port locations and specs) and auto-cabled to management switches, FC switches or patch panels, and Ethernet data switches.
 
+**Live app:** https://sile16.github.io/cablediagram/
+
 ## Features
 
 - **Quick build**: choose the array, switch counts and models, and media. The app builds the rack and cables it. Management ports are cabled by default with 1 or 2 cables per controller.
