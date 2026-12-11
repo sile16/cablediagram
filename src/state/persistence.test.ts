@@ -24,9 +24,13 @@ describe('parseProject', () => {
 
   it('keeps valid rack fields and drops invalid ones', () => {
     const base = saved();
-    base.racks = [{ id: 'r1', name: 'R1', heightRu: 42, widthMm: 600, depthMm: 1200, x: 10, y: 20, rotation: 90 }];
+    base.racks = [
+      { id: 'r1', name: 'R1', heightRu: 42, widthMm: 600, depthMm: 1200, model: 'apc-x', railDepthMm: 740, frontSetbackMm: 120, x: 10, y: 20, rotation: 90 },
+    ];
     expect(parseProject(base).racks).toEqual(base.racks);
-    base.racks = [{ id: 'r1', name: 'R1', heightRu: 42, widthMm: -5, depthMm: 'deep', x: 'a', y: 20, rotation: 45 }];
+    base.racks = [
+      { id: 'r1', name: 'R1', heightRu: 42, widthMm: -5, depthMm: 'deep', model: 7, railDepthMm: -1, frontSetbackMm: 'x', x: 'a', y: 20, rotation: 45 },
+    ];
     expect(parseProject(base).racks).toEqual([{ id: 'r1', name: 'R1', heightRu: 42, x: 300, y: 20, rotation: 0 }]);
   });
 
@@ -39,6 +43,42 @@ describe('parseProject', () => {
     const p = parseProject(base);
     expect(p.racks).toHaveLength(1);
     expect(p.devices[0]!.rackId).toBe(p.racks[0]!.id);
+  });
+
+  it('drops damaged devices, ports and connections instead of crashing later', () => {
+    const base = saved();
+    const port = { id: 'p1', name: 'Eth1', x: 10, y: 10, cage: 'RJ45', protocol: 'eth' };
+    base.devices = [
+      { id: 'd1', role: 'other', kind: 'catalog', model: 'nope', rackId: 'rack_1', ru: 1, heightRu: 1, portsFace: 'rear', ports: [port, { id: 'bad' }, null] },
+      { id: 'd2', name: 'no ru', kind: 'catalog', model: 'x', ru: 'x', heightRu: 1 },
+      null,
+      'junk',
+    ];
+    base.connections = [
+      {
+        id: 'c1',
+        a: { deviceId: 'd1', portId: 'p1', optic: null },
+        b: { deviceId: 'd1', portId: 'p1', optic: null },
+        cable: 'x',
+        category: 'eth',
+        auto: false,
+      },
+      {
+        id: 'c2',
+        a: { deviceId: 'd2', portId: 'p1', optic: null },
+        b: { deviceId: 'd1', portId: 'p1', optic: null },
+        cable: 'x',
+        category: 'eth',
+        auto: false,
+      },
+      { id: 'c3' },
+      null,
+    ];
+    const p = parseProject(base);
+    expect(p.devices.map((d) => d.id)).toEqual(['d1']);
+    expect(p.devices[0]!.name).toBe('nope');
+    expect(p.devices[0]!.ports).toEqual([{ ...port, speeds: [], services: [] }]);
+    expect(p.connections.map((c) => c.id)).toEqual(['c1']);
   });
 
   it('keeps trays with at least two valid points', () => {

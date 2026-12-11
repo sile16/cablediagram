@@ -5,7 +5,17 @@ import { CABLES, OPTICS, cable as cableById, formFactorFits, isPluggableCage } f
 import { isBreakoutPair } from '../cabling/autocable';
 import { formatLength } from '../cabling/lengths';
 import { cableLengths } from '../layout3d/model3d';
-import { RACK_SIZE_PRESETS, DEFAULT_CABLE_SLACK_M, defaultDepthMm, deviceMount, rackDims } from '../model/physical';
+import {
+  RACK_SIZE_PRESETS,
+  DEFAULT_CABLE_SLACK_M,
+  RACK_DEPTH_RANGE,
+  RACK_WIDTH_RANGE,
+  defaultDepthMm,
+  deviceMount,
+  rackDims,
+  railDepthRange,
+} from '../model/physical';
+import { rackModel, rackModelLabel, rackModelsByBrand } from '../catalog/racks';
 import { portDisplayName, resolveEndpoint, validateConnection } from '../cabling/validate';
 import { buildPortMap, portTypeLabel } from '../export/portmap';
 import { changeCatalogModel } from '../model/factory';
@@ -341,34 +351,32 @@ function DeviceInspector({ device, project }: { device: Device; project: Project
           </Field>
         </>
       )}
-      <div className="row">
-        <Field label="Depth (mm)" hint={device.depthMm ? undefined : 'Typical depth; set your model’s for exact cable lengths.'}>
-          <TextInput
-            ariaLabel="Depth in millimetres"
-            placeholder={String(defaultDepthMm(device))}
-            value={device.depthMm ? String(device.depthMm) : ''}
-            validate={(v) => v === '' || (/^\d+$/.test(v) && Number(v) >= 50 && Number(v) <= 1300)}
-            onCommit={(v) =>
-              s.commit((p) => {
-                const d = p.devices.find((x) => x.id === device.id)!;
-                if (v === '') delete d.depthMm;
-                else d.depthMm = Number(v);
-              })
-            }
-          />
-        </Field>
-        <Field label="Mounted on">
-          <Seg
-            ariaLabel="Mounting rails"
-            value={deviceMount(device)}
-            onChange={(mount) => s.commit((p) => void (p.devices.find((d) => d.id === device.id)!.mount = mount))}
-            options={[
-              { value: 'front', label: 'Front rails' },
-              { value: 'rear', label: 'Rear rails' },
-            ]}
-          />
-        </Field>
-      </div>
+      <Field label="Mounted on">
+        <Seg
+          ariaLabel="Mounting rails"
+          value={deviceMount(device)}
+          onChange={(mount) => s.commit((p) => void (p.devices.find((d) => d.id === device.id)!.mount = mount))}
+          options={[
+            { value: 'front', label: 'Front rails' },
+            { value: 'rear', label: 'Rear rails' },
+          ]}
+        />
+      </Field>
+      <Field label="Depth (mm)" hint={device.depthMm ? undefined : 'Typical depth; set your model’s for exact cable lengths.'}>
+        <TextInput
+          ariaLabel="Depth in millimetres"
+          placeholder={String(defaultDepthMm(device))}
+          value={device.depthMm ? String(device.depthMm) : ''}
+          validate={(v) => v === '' || (/^\d+$/.test(v) && Number(v) >= 50 && Number(v) <= 1300)}
+          onCommit={(v) =>
+            s.commit((p) => {
+              const d = p.devices.find((x) => x.id === device.id)!;
+              if (v === '') delete d.depthMm;
+              else d.depthMm = Number(v);
+            })
+          }
+        />
+      </Field>
       {device.pure && (
         <div className="section">
           <h3>purerackdiagram</h3>
@@ -868,10 +876,6 @@ const RACK_HEIGHTS = [24, 42, 45, 47, 48, 52];
 /** Name, height and size of a rack. */
 function RackFields({ rack, project }: { rack: Rack; project: Project }) {
   const commit = useStore((s) => s.commit);
-  const dims = rackDims(rack);
-  const value = `${dims.widthMm}x${dims.depthMm}`;
-  const options = RACK_SIZE_PRESETS.map((r) => ({ value: `${r.widthMm}x${r.depthMm}`, label: r.label }));
-  if (!options.some((o) => o.value === value)) options.push({ value, label: `${dims.widthMm} × ${dims.depthMm} mm` });
   const edit = (fn: (r: Rack) => void) => commit((p) => fn(p.racks.find((r) => r.id === rack.id)!));
   return (
     <>
@@ -889,7 +893,16 @@ function RackFields({ rack, project }: { rack: Rack; project: Project }) {
                 store.getState().toast('error', `Devices reach U${top}; move them down before shrinking ${rack.name} to ${h}U.`);
                 return;
               }
-              edit((r) => void (r.heightRu = h));
+              edit((r) => {
+                const m = rackModel(r.model);
+                if (m && m.ru !== h) {
+                  // A different height is a different cabinet: keep the size, drop the model.
+                  r.widthMm ??= m.widthMm;
+                  r.depthMm ??= m.depthMm;
+                  delete r.model;
+                }
+                r.heightRu = h;
+              });
             }}
             options={(RACK_HEIGHTS.includes(rack.heightRu) ? RACK_HEIGHTS : [...RACK_HEIGHTS, rack.heightRu].sort((x, y) => x - y)).map((n) => ({
               value: n,
@@ -898,20 +911,127 @@ function RackFields({ rack, project }: { rack: Rack; project: Project }) {
           />
         </Field>
       </div>
-      <Field label="Rack size (W × D)">
-        <Select
-          ariaLabel="Rack size"
-          value={value}
-          onChange={(v) => {
-            const [w, d] = v.split('x').map(Number) as [number, number];
-            edit((r) => {
-              r.widthMm = w;
-              r.depthMm = d;
-            });
-          }}
-          options={options}
-        />
+      <CabinetFields key={rack.id} rack={rack} project={project} />
+    </>
+  );
+}
+
+/** Change a rack's width or depth, dropping a rail override that no longer fits. */
+function setCabinetSize(r: Rack, key: 'widthMm' | 'depthMm', mm: number) {
+  r[key] = mm;
+  const range = railDepthRange(r);
+  if (r.railDepthMm !== undefined && (r.railDepthMm < range.min || r.railDepthMm > range.max)) delete r.railDepthMm;
+  if (r.frontSetbackMm !== undefined && r.frontSetbackMm > rackDims(r).depthMm / 2) delete r.frontSetbackMm;
+}
+
+/** Cabinet model (vendor or generic size), and the mounting-rail position. */
+function CabinetFields({ rack, project }: { rack: Rack; project: Project }) {
+  const commit = useStore((s) => s.commit);
+  const edit = (fn: (r: Rack) => void) => commit((p) => fn(p.racks.find((r) => r.id === rack.id)!));
+  const dims = rackDims(rack);
+  const model = rackModel(rack.model);
+  const generic = `${dims.widthMm}x${dims.depthMm}`;
+  const isPreset = RACK_SIZE_PRESETS.some((r) => `${r.widthMm}x${r.depthMm}` === generic);
+  const [customOpen, setCustomOpen] = useState(false);
+  const value = model ? `m:${model.id}` : isPreset && !customOpen ? `g:${generic}` : 'custom';
+  const options: Option<string>[] = [
+    ...RACK_SIZE_PRESETS.map((r) => ({ value: `g:${r.widthMm}x${r.depthMm}`, label: r.label, group: 'Generic' })),
+    { value: 'custom', label: value === 'custom' && !model ? `Custom: ${dims.widthMm} × ${dims.depthMm} mm` : 'Custom size…', group: 'Generic' },
+    ...rackModelsByBrand().flatMap((g) => g.models.map((m) => ({ value: `m:${m.id}`, label: rackModelLabel(m), group: g.brand }))),
+  ];
+  const choose = (v: string) => {
+    setCustomOpen(v === 'custom');
+    if (v.startsWith('m:')) {
+      const m = rackModel(v.slice(2))!;
+      const top = devicesInRack(project, rack.id).reduce((t, d) => Math.max(t, d.ru + d.heightRu - 1), 0);
+      if (m.ru < top) {
+        store.getState().toast('error', `${m.sku} is ${m.ru}U but devices reach U${top}; move them down first.`);
+        return;
+      }
+      edit((r) => {
+        r.model = m.id;
+        r.heightRu = m.ru;
+        delete r.widthMm;
+        delete r.depthMm;
+        delete r.railDepthMm;
+        delete r.frontSetbackMm;
+      });
+    } else if (v.startsWith('g:')) {
+      const [w, d] = v.slice(2).split('x').map(Number) as [number, number];
+      edit((r) => {
+        delete r.model;
+        delete r.railDepthMm;
+        delete r.frontSetbackMm;
+        r.widthMm = w;
+        r.depthMm = d;
+      });
+    } else {
+      edit((r) => {
+        r.widthMm = dims.widthMm;
+        r.depthMm = dims.depthMm;
+        delete r.model;
+      });
+    }
+  };
+  const range = railDepthRange(rack);
+  const mmInput = (v: string, lo: number, hi: number) => /^\d+$/.test(v.trim()) && Number(v) >= lo && Number(v) <= hi;
+  return (
+    <>
+      <Field
+        label="Cabinet"
+        hint={
+          model ? (
+            <>
+              {model.series} · {model.widthMm} × {model.depthMm} × {model.heightMm} mm{' '}
+              <a href={model.source[0]} target="_blank" rel="noreferrer">
+                datasheet
+              </a>
+            </>
+          ) : undefined
+        }
+      >
+        <Select ariaLabel="Rack size" value={value} onChange={choose} options={options} />
       </Field>
+      {value === 'custom' && (
+        <div className="row">
+          <Field label="Width (mm)" htmlFor={`rk-w-${rack.id}`}>
+            <TextInput
+              id={`rk-w-${rack.id}`}
+              value={String(dims.widthMm)}
+              validate={(v) => mmInput(v, RACK_WIDTH_RANGE.min, RACK_WIDTH_RANGE.max)}
+              onCommit={(v) => edit((r) => setCabinetSize(r, 'widthMm', Number(v)))}
+            />
+          </Field>
+          <Field label="Depth (mm)" htmlFor={`rk-d-${rack.id}`}>
+            <TextInput
+              id={`rk-d-${rack.id}`}
+              value={String(dims.depthMm)}
+              validate={(v) => mmInput(v, RACK_DEPTH_RANGE.min, RACK_DEPTH_RANGE.max)}
+              onCommit={(v) => edit((r) => setCabinetSize(r, 'depthMm', Number(v)))}
+            />
+          </Field>
+        </div>
+      )}
+      <div className="row">
+        <Field label="Rail depth (mm)" htmlFor={`rk-rail-${rack.id}`} hint={`${Math.round(range.min)}–${Math.round(range.max)} mm`}>
+          <TextInput
+            id={`rk-rail-${rack.id}`}
+            value={rack.railDepthMm !== undefined ? String(rack.railDepthMm) : ''}
+            placeholder={String(Math.round(dims.railDepthMm))}
+            validate={(v) => v.trim() === '' || mmInput(v, range.min, range.max)}
+            onCommit={(v) => edit((r) => (v.trim() === '' ? delete r.railDepthMm : void (r.railDepthMm = Number(v))))}
+          />
+        </Field>
+        <Field label="Front setback (mm)" htmlFor={`rk-setback-${rack.id}`} hint="Door to front rail">
+          <TextInput
+            id={`rk-setback-${rack.id}`}
+            value={rack.frontSetbackMm !== undefined ? String(rack.frontSetbackMm) : ''}
+            placeholder={String(Math.round(dims.frontSetbackMm))}
+            validate={(v) => v.trim() === '' || mmInput(v, 0, Math.round(dims.depthMm / 2))}
+            onCommit={(v) => edit((r) => (v.trim() === '' ? delete r.frontSetbackMm : void (r.frontSetbackMm = Number(v))))}
+          />
+        </Field>
+      </div>
     </>
   );
 }

@@ -9,6 +9,7 @@ import { formatLength } from '../../cabling/lengths';
 import { portDisplayName, resolveEndpoint } from '../../cabling/validate';
 import { buildPortMap } from '../../export/portmap';
 import { computeModel3D, type CableRoute3D } from '../../layout3d/model3d';
+import { rackModel } from '../../catalog/racks';
 import { RACK_SIZE_PRESETS, rackDims } from '../../model/physical';
 import { RACK_WIDTH, RU_HEIGHT, type Device, type Project } from '../../model/types';
 import { downloadBlob, safeFilename } from '../../state/persistence';
@@ -254,9 +255,10 @@ export default function Rack3DView() {
 
   const dims = rackDims(project.racks[0]!);
   const preset = RACK_SIZE_PRESETS.find((r) => r.widthMm === dims.widthMm && r.depthMm === dims.depthMm);
+  const cabinet = rackModel(project.racks[0]!.model);
   const rackLabel =
     project.racks.length === 1
-      ? `${project.racks[0]!.heightRu}U · ${preset?.label ?? `${dims.widthMm} × ${dims.depthMm} mm`}`
+      ? `${project.racks[0]!.heightRu}U · ${cabinet ? `${cabinet.brand} ${cabinet.sku}` : (preset?.label ?? `${dims.widthMm} × ${dims.depthMm} mm`)}`
       : `${project.racks.length} racks · ${project.trays.length} tray${project.trays.length === 1 ? '' : 's'}`;
   const visibleRoutes = model.routes.filter((r) => {
     const c = project.connections.find((x) => x.id === r.connId);

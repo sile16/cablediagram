@@ -8,6 +8,7 @@ import { chooseBreakoutMedia, chooseMedia } from '../cabling/media';
 import { isBreakoutPair, portsCompatible } from '../cabling/autocable';
 import { portKey, resolveEndpoint, validateConnection } from '../cabling/validate';
 import { uid } from '../model/ids';
+import { rackDims } from '../model/physical';
 import { defaultTrayHeightMm, devicesInRack, newRack, nextRackName, nextRackPlacement, nextTrayName } from '../model/racks';
 import type { CableTray, CategoryId, Connection, Device, Endpoint, FloorPoint, PortDef, Project, Rack } from '../model/types';
 
@@ -138,11 +139,12 @@ export function deleteDevice(project: Project, deviceId: string): void {
 /** Add an empty rack next to the existing ones (same size and height as the last rack). */
 export function addRack(project: Project, at?: Pick<Rack, 'x' | 'y' | 'rotation'>): Rack {
   const last = project.racks[project.racks.length - 1];
-  const rack: Rack = { ...newRack(nextRackName(project.racks)), ...(at ?? nextRackPlacement(project.racks, last?.widthMm, last?.depthMm)) };
+  const size = last ? rackDims(last) : undefined;
+  const rack: Rack = { ...newRack(nextRackName(project.racks)), ...(at ?? nextRackPlacement(project.racks, size?.widthMm, size?.depthMm)) };
   if (last) {
+    // Same cabinet as the last rack: height, size, vendor model and rail positions.
     rack.heightRu = last.heightRu;
-    if (last.widthMm) rack.widthMm = last.widthMm;
-    if (last.depthMm) rack.depthMm = last.depthMm;
+    for (const k of ['model', 'widthMm', 'depthMm', 'railDepthMm', 'frontSetbackMm'] as const) if (last[k] !== undefined) Object.assign(rack, { [k]: last[k] });
   }
   project.racks.push(rack);
   return rack;

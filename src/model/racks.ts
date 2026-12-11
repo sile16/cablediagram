@@ -56,10 +56,10 @@ export function nextTrayName(trays: CableTray[]): string {
   for (let i = trays.length + 1; ; i++) if (!used.has(`tray ${i}`)) return `Tray ${i}`;
 }
 
-/** Default tray height: 300 mm above the tallest rack. */
+/** Default tray height: about 300 mm above the tallest rack. */
 export function defaultTrayHeightMm(racks: Rack[]): number {
-  const tallest = racks.reduce((m, r) => Math.max(m, rackDims(r).heightMm), 0);
-  return Math.round((tallest + 200 + 300) / 50) * 50;
+  const tallest = racks.reduce((m, r) => Math.max(m, rackDims(r).outerHeightMm), 0);
+  return Math.ceil((tallest + 300) / 50) * 50;
 }
 
 /** Racks in left-to-right order for the elevation drawing: by floor row (y), then x. */

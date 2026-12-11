@@ -175,6 +175,10 @@ export function FloorPlan() {
       return { k, x: sx - ((sx - v.x) / v.k) * k, y: sy - ((sy - v.y) / v.k) * k };
     });
   }, []);
+  const zoomCentre = (factor: number) => {
+    const r = wrapRef.current!.getBoundingClientRect();
+    zoomAt(r.left + r.width / 2, r.top + r.height / 2, factor);
+  };
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -211,10 +215,11 @@ export function FloorPlan() {
       } else if (e.key === 'Enter') {
         e.stopImmediatePropagation();
         finishTray(draft);
-      } else if (e.key === 'Backspace' && draft.length) {
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        // Never fall through to the app's Delete shortcut while drawing: it would delete the selection.
         e.stopImmediatePropagation();
         e.preventDefault();
-        setDraft(draft.slice(0, -1));
+        if (draft.length) setDraft(draft.slice(0, -1));
       }
     };
     // Capture phase, so the app-wide shortcuts don't also act on these keys.
@@ -321,7 +326,8 @@ export function FloorPlan() {
       finishTray(draft);
       return;
     }
-    const t = hit(e.target as Element);
+    // Hit-test under the cursor: pointer capture makes the wrapper the event target.
+    const t = hit(document.elementFromPoint(e.clientX, e.clientY));
     if (t.vertex && !readOnly) {
       const [trayId, i] = t.vertex.split('|') as [string, string];
       const tray = project.trays.find((x) => x.id === trayId)!;
@@ -560,10 +566,10 @@ export function FloorPlan() {
 
         <ScaleBar k={xf.k} />
         <div className="zoom-controls no-print">
-          <button type="button" title="Zoom in" aria-label="Zoom in" onClick={() => zoomAt(window.innerWidth / 2, window.innerHeight / 2, 1.25)}>
+          <button type="button" title="Zoom in" aria-label="Zoom in" onClick={() => zoomCentre(1.25)}>
             <Icon name="plus" />
           </button>
-          <button type="button" title="Zoom out" aria-label="Zoom out" onClick={() => zoomAt(window.innerWidth / 2, window.innerHeight / 2, 0.8)}>
+          <button type="button" title="Zoom out" aria-label="Zoom out" onClick={() => zoomCentre(0.8)}>
             <Icon name="minus" />
           </button>
           <button type="button" title="Fit to screen (F)" aria-label="Fit to screen" onClick={fit}>
@@ -619,7 +625,7 @@ export function FloorPlan() {
         <div className="canvas-hint">
           {readOnly
             ? 'Click a rack or tray to inspect it · scroll to pan · ctrl+scroll to zoom'
-            : 'Drag racks to place them · select a tray to drag its corners, double-click it to add a corner · scroll to pan · ctrl+scroll to zoom'}
+            : 'Drag racks to move them · double-click a tray to add a corner · scroll to pan, ctrl+scroll to zoom'}
         </div>
       )}
     </div>

@@ -103,7 +103,7 @@ describe('full-state share links', () => {
     const p = faProject();
     p.name = 'Row 7 · Rack “A” & friends';
     p.notes = 'Line one\nLine two — ünïcödé ✓';
-    p.racks[0] = { ...p.racks[0]!, name: 'R07', heightRu: 48, widthMm: 800, depthMm: 1070 };
+    p.racks[0] = { ...p.racks[0]!, name: 'R07', heightRu: 48, widthMm: 800, depthMm: 1070, model: 'some-cabinet', railDepthMm: 740, frontSetbackMm: 120 };
     p.cableSlackM = 0;
     p.view = { ...p.view, face: 'front', routing: 'curvy', hiddenCategories: ['mgmt', 'fc'], showCableLabels: true, collapseEmpty: false };
     p.autoOptions = { ...p.autoOptions, mgmtPerController: 2, fiber: 'om5', dataMedia: 'dac', dataSwitchMgmt: true };
@@ -121,7 +121,15 @@ describe('full-state share links', () => {
     for (const codec of CODECS) {
       const out = await roundTrip(p, codec);
       expect(canonical(out)).toEqual(canonical(p));
-      expect(out.racks[0]).toMatchObject({ name: 'R07', heightRu: 48, widthMm: 800, depthMm: 1070 });
+      expect(out.racks[0]).toMatchObject({
+        name: 'R07',
+        heightRu: 48,
+        widthMm: 800,
+        depthMm: 1070,
+        model: 'some-cabinet',
+        railDepthMm: 740,
+        frontSetbackMm: 120,
+      });
       expect(out.cableSlackM).toBe(0);
       expect(out.devices.find((d) => d.kind === 'pure')).toMatchObject({ depthMm: 870, mount: 'rear' });
       expect(out.autoOptions.dataSwitchMgmt).toBe(true);

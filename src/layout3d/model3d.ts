@@ -25,7 +25,7 @@
 
 import { cable as cableById } from '../catalog/media';
 import { maxLengthM, orderLength } from '../cabling/lengths';
-import { FRONT_CLEARANCE_MM, MM_PER_U, RACK_19_MM, deviceDepthMm, deviceMount, rackDims, type RackDims } from '../model/physical';
+import { MM_PER_U, RACK_19_MM, deviceDepthMm, deviceMount, rackDims, type RackDims } from '../model/physical';
 import { rackOf } from '../model/racks';
 import {
   RACK_WIDTH,
@@ -147,17 +147,17 @@ export function portPosition(d: Device, p: PortDef, box: Box3D): Vec3 {
   return { x, y, z };
 }
 
-/** Local z of the cabinet centre (the cabinet runs from z = −FRONT_CLEARANCE to depth − FRONT_CLEARANCE). */
-export const cabinetCenterZ = (dims: RackDims) => dims.depthMm / 2 - FRONT_CLEARANCE_MM;
+/** Local z of the cabinet centre (the cabinet runs from z = −frontSetback to depth − frontSetback). */
+export const cabinetCenterZ = (dims: RackDims) => dims.depthMm / 2 - dims.frontSetbackMm;
 
-/** Rack-local point → world. At rotation 0 the rack front faces +z (down the plan) and local x = world x. */
+/** Rack-local point → world. At rotation 0 the rack front faces +z (down the plan) and local x = world x. World y = 0 is the floor. */
 export function rackToWorld(rack: Rack, dims: RackDims, v: Vec3): Vec3 {
   const u = v.x - RACK_19_MM / 2;
   const w = -(v.z - cabinetCenterZ(dims));
   const t = (rack.rotation * Math.PI) / 180;
   const c = Math.round(Math.cos(t));
   const s = Math.round(Math.sin(t));
-  return { x: rack.x + u * c - w * s, y: v.y, z: rack.y + u * s + w * c };
+  return { x: rack.x + u * c - w * s, y: v.y + dims.baseMm, z: rack.y + u * s + w * c };
 }
 
 function dist(a: Vec3, b: Vec3): number {
@@ -198,10 +198,10 @@ function rackModel(rack: Rack, devices: Device[], boxes: Map<string, Box3D>, sla
     if (d.portsFace === 'rear') rearFace = Math.max(rearFace, b.z1);
     else frontFace = Math.min(frontFace, b.z0);
   }
-  const rearDoor = dims.depthMm - FRONT_CLEARANCE_MM - 20;
+  const rearDoor = dims.depthMm - dims.frontSetbackMm - 20;
   const channelZ: Record<Face, number> = {
     rear: Math.min(rearFace + EXIT_MM + 20, rearDoor),
-    front: Math.max(frontFace - EXIT_MM - 20, -FRONT_CLEARANCE_MM + 20),
+    front: Math.max(frontFace - EXIT_MM - 20, -dims.frontSetbackMm + 20),
   };
   // Vertical managers sit in the side space; in a narrow (600 mm) rack that's the gap beside the rails.
   const inset = Math.max(12, Math.min(dims.sideSpaceMm / 2, 70));
@@ -473,14 +473,16 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
     // Fan cables across the manager: a few across its width, then stacked in depth.
     const perRow = Math.max(1, Math.floor(Math.max(14, rm.dims.sideSpaceMm - 20) / LANE_MM));
     const dx = (lane % perRow) * LANE_MM * (side === 'left' ? -1 : 1);
-    const dz = Math.floor(lane / perRow) * LANE_MM;
+    // Rows stack inward from the door, wrapping before they reach the middle of the cabinet.
+    const rows = Math.max(1, Math.floor((rm.channelZ.rear - rm.channelZ.front) / 2 / LANE_MM));
+    const dz = (Math.floor(lane / perRow) % rows) * LANE_MM;
     return { cx: rm.channelX[side] + dx, dz };
   };
   /** Local path from a port up its side manager to the roof (port first). */
   const upToRoof = (rm: RackModel3D, local: Vec3, face: Face, side: 'left' | 'right', lane?: { cx: number; dz: number }): Vec3[] => {
     const o = out(local, face);
     const cx = lane?.cx ?? rm.channelX[side];
-    const z = rm.channelZ[face] + (face === 'rear' ? 1 : -1) * (lane?.dz ?? 0);
+    const z = rm.channelZ[face] + (face === 'rear' ? -1 : 1) * (lane?.dz ?? 0);
     return [local, o, { x: o.x, y: o.y, z }, { x: cx, y: o.y, z }, { x: cx, y: rm.roofY, z }];
   };
 
@@ -501,8 +503,8 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
         local = [la, a1, { x: b1.x, y: a1.y, z: a1.z }, b1, lb];
       } else {
         const { cx, dz } = takeLane(rm, side);
-        const za = rm.channelZ[pa.face] + (pa.face === 'rear' ? dz : -dz);
-        const zb = rm.channelZ[pb.face] + (pb.face === 'rear' ? dz : -dz);
+        const za = rm.channelZ[pa.face] + (pa.face === 'rear' ? -dz : dz);
+        const zb = rm.channelZ[pb.face] + (pb.face === 'rear' ? -dz : dz);
         local = [
           la,
           a1,
@@ -525,7 +527,7 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
           const upB = upToRoof(rb, lb, pb.face, sb)
             .map((v) => world(rb, v))
             .reverse();
-          const between = overhead(upA[upA.length - 1]!, upB[0]!);
+          const between = overhead(upA[upA.length - 1]!, upB[0]!, roofExit(ra, sa, pa.face), roofExit(rb, sb, pb.face));
           const pts = [...upA, ...between.points, ...upB];
           const len = pathLength(pts);
           if (!best || len < best.len) best = { points: pts, len, sa, sb, outside: between.outsideMm, trays: between.trays };
@@ -537,7 +539,7 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
       const upB = upToRoof(rb, lb, pb.face, best!.sb, laneB)
         .map((v) => world(rb, v))
         .reverse();
-      const between = overhead(upA[upA.length - 1]!, upB[0]!);
+      const between = overhead(upA[upA.length - 1]!, upB[0]!, roofExit(ra, best!.sa, pa.face), roofExit(rb, best!.sb, pb.face));
       points = [...upA, ...between.points, ...upB];
       side = best!.sa;
       outsideTrayMm = between.outsideMm;
@@ -564,10 +566,13 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
     });
   }
 
-  /** World path between two roof exits: via the trays when connected, else straight over the top. */
-  function overhead(a: Vec3, b: Vec3): { points: Vec3[]; outsideMm: number; trays: string[] } {
+  /**
+   * World path between two roof exits: via the trays when connected, else straight over the top.
+   * `exitA` / `exitB` are the registered roof exits the cables' lanes belong to; they pick the tray attach points.
+   */
+  function overhead(a: Vec3, b: Vec3, exitA: Vec3, exitB: Vec3): { points: Vec3[]; outsideMm: number; trays: string[] } {
     const direct = () => {
-      const y = Math.max(...racks.map((r) => r.roofY)) + OVER_TOP_MM;
+      const y = Math.max(...racks.map((r) => r.roofY + r.dims.baseMm)) + OVER_TOP_MM;
       return {
         points: [
           { ...a, y },
@@ -578,8 +583,8 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
       };
     };
     if (!graph) return direct();
-    const ea = graph.attach({ x: a.x, y: a.z });
-    const eb = graph.attach({ x: b.x, y: b.z });
+    const ea = graph.attach({ x: exitA.x, y: exitA.z });
+    const eb = graph.attach({ x: exitB.x, y: exitB.z });
     if (!ea || !eb) return direct();
     const route = graph.path(ea.node, eb.node);
     if (!route) return direct();

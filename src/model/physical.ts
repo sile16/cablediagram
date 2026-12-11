@@ -4,13 +4,18 @@
  * override rack size per project and depth / mounting per device.
  */
 
+import { rackModel } from '../catalog/racks';
 import type { Device, Face, Rack } from './types';
 
 export const MM_PER_U = 44.45;
 /** Width of a 19-inch device including rack ears. */
 export const RACK_19_MM = 482.6;
-/** Front door to front rail clearance. */
+/** Front door to front rail clearance, when the rack model doesn't say. */
 export const FRONT_CLEARANCE_MM = 100;
+/** Bottom of U1 above the floor (plinth / casters), when the rack model doesn't say. */
+const BASE_MM = 100;
+/** Frame above the top U. */
+const TOP_MM = 40;
 /** Rear rail to rear door clearance, minimum. */
 const REAR_CLEARANCE_MM = 150;
 /** Deepest rail spacing we model (36"). */
@@ -37,7 +42,14 @@ export const DEFAULT_CABLE_SLACK_M = 0.5;
 export interface RackDims {
   widthMm: number;
   depthMm: number;
+  /** Height of the U space. */
   heightMm: number;
+  /** Outer cabinet height. */
+  outerHeightMm: number;
+  /** Bottom of U1 above the floor. */
+  baseMm: number;
+  /** Front of the cabinet to the front mounting rail. */
+  frontSetbackMm: number;
   /** Rail-to-rail depth: front rail at z = 0, rear rail at z = railDepthMm. */
   railDepthMm: number;
   /** Space each side between the 19" opening and the cabinet side, for vertical cable managers. */
@@ -45,17 +57,50 @@ export interface RackDims {
   slackM: number;
 }
 
-export function rackDims(rack: Pick<Rack, 'heightRu' | 'widthMm' | 'depthMm'>, slackM?: number): RackDims {
-  const widthMm = clamp(rack.widthMm ?? DEFAULT_RACK_WIDTH_MM, 520, 1200);
-  const depthMm = clamp(rack.depthMm ?? DEFAULT_RACK_DEPTH_MM, 600, 1400);
+export const RACK_WIDTH_RANGE = { min: 520, max: 1200 };
+export const RACK_DEPTH_RANGE = { min: 600, max: 1400 };
+
+type RackShape = Pick<Rack, 'heightRu' | 'widthMm' | 'depthMm' | 'model' | 'railDepthMm' | 'frontSetbackMm'>;
+
+/**
+ * Resolved cabinet dimensions. Each value comes from, in order: the rack's own
+ * setting, its vendor model (catalog/racks.ts), then a generic estimate.
+ */
+/** Shallowest rail spacing assumed when the cabinet doesn't say. */
+const MIN_RAIL_DEPTH_MM = 300;
+
+export function rackDims(rack: RackShape, slackM?: number): RackDims {
+  const m = rackModel(rack.model);
+  const widthMm = clamp(rack.widthMm ?? m?.widthMm ?? DEFAULT_RACK_WIDTH_MM, RACK_WIDTH_RANGE.min, RACK_WIDTH_RANGE.max);
+  const depthMm = clamp(rack.depthMm ?? m?.depthMm ?? DEFAULT_RACK_DEPTH_MM, RACK_DEPTH_RANGE.min, RACK_DEPTH_RANGE.max);
+  const heightMm = rack.heightRu * MM_PER_U;
+  const frontSetbackMm = clamp(rack.frontSetbackMm ?? m?.frontSetbackMm ?? FRONT_CLEARANCE_MM, 0, depthMm / 2);
+  const maxRail = Math.min(m?.railDepth?.maxMm ?? Infinity, depthMm - frontSetbackMm - 50);
+  const railDepthMm = clamp(
+    rack.railDepthMm ?? m?.railDepth?.defaultMm ?? Math.min(MAX_RAIL_DEPTH_MM, depthMm - frontSetbackMm - REAR_CLEARANCE_MM),
+    Math.min(m?.railDepth?.minMm ?? MIN_RAIL_DEPTH_MM, maxRail),
+    maxRail,
+  );
+  // Vendor heights include the frame; without one, assume a plinth below and a frame above the U space.
+  const outerHeightMm = m && m.ru === rack.heightRu ? Math.max(m.heightMm, heightMm + TOP_MM) : heightMm + BASE_MM + TOP_MM;
   return {
     widthMm,
     depthMm,
-    heightMm: rack.heightRu * MM_PER_U,
-    railDepthMm: Math.min(MAX_RAIL_DEPTH_MM, depthMm - FRONT_CLEARANCE_MM - REAR_CLEARANCE_MM),
-    sideSpaceMm: (widthMm - RACK_19_MM) / 2,
+    heightMm,
+    outerHeightMm,
+    baseMm: outerHeightMm - heightMm - TOP_MM,
+    frontSetbackMm,
+    railDepthMm,
+    sideSpaceMm: m?.sideSpaceMm && widthMm === m.widthMm ? m.sideSpaceMm : (widthMm - RACK_19_MM) / 2,
     slackM: Math.max(0, slackM ?? DEFAULT_CABLE_SLACK_M),
   };
+}
+
+/** Adjustable rail-depth range for a rack (vendor range, else what fits in the cabinet). */
+export function railDepthRange(rack: RackShape): { min: number; max: number } {
+  const m = rackModel(rack.model);
+  const d = rackDims(rack);
+  return { min: m?.railDepth?.minMm ?? MIN_RAIL_DEPTH_MM, max: Math.min(m?.railDepth?.maxMm ?? Infinity, d.depthMm - d.frontSetbackMm - 50) };
 }
 
 /** Typical chassis depth by device kind / role. */

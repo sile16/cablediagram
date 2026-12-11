@@ -211,8 +211,16 @@ test('3D model shows the rack with estimated cable lengths, and lengths flow int
   await expect(summary).toContainText('600 × 1200 mm');
 
   // A wider rack routes through wider cable managers.
-  await page.getByLabel('Rack size').selectOption('800x1200');
+  await page.getByLabel('Rack size').selectOption('g:800x1200');
   await expect(summary).toContainText('800 × 1200 mm');
+
+  // A vendor cabinet brings its own size and rail positions.
+  await page.getByLabel('Rack size').selectOption('m:apc-ar3300b2');
+  await expect(summary).toContainText('APC AR3300B2');
+  await expect(page.getByLabel('Rail depth (mm)')).toHaveAttribute('placeholder', '737');
+  await page.getByLabel('Rail depth (mm)').fill('800');
+  await page.getByLabel('Rail depth (mm)').press('Enter');
+  await expect(page.getByLabel('Rail depth (mm)')).toHaveValue('800');
 
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: '3D model (.glb)' }).click();

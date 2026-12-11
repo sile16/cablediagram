@@ -193,6 +193,11 @@ export function IssuesView() {
               tabIndex={0}
               onClick={() => {
                 const s = store.getState();
+                if (i.rackId) {
+                  s.select({ type: 'rack', id: i.rackId });
+                  s.setMainView('floor');
+                  return;
+                }
                 if (i.connectionId) s.select({ type: 'connection', id: i.connectionId });
                 else if (i.deviceId && i.portId) s.select({ type: 'port', deviceId: i.deviceId, portId: i.portId });
                 else if (i.deviceId) s.select({ type: 'device', id: i.deviceId });

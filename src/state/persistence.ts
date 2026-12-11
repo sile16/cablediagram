@@ -10,9 +10,13 @@ import {
   DEFAULT_AUTO_OPTIONS,
   DEFAULT_VIEW,
   PROJECT_VERSION,
+  RACK_WIDTH,
   type CableTray,
+  type Connection,
   type Device,
+  type Endpoint,
   type FloorPoint,
+  type PortDef,
   type Project,
   type Rack,
   type RackRotation,
@@ -37,7 +41,13 @@ export function parseProject(value: unknown): Project {
   const racks = Array.isArray(v.racks) ? v.racks.map(parseRack).filter((r, i, all) => all.findIndex((o) => o.id === r.id) === i) : [];
   if (!racks.length) racks.push(defaultRack());
   const rackIds = new Set(racks.map((r) => r.id));
-  const devices = v.devices.map((d) => rehydrateDevice(d as Device, rackIds.has((d as Device).rackId) ? (d as Device).rackId : racks[0]!.id));
+  // Damaged entries are dropped rather than crashing the app later (a hand-edited file or a corrupted autosave).
+  const devices = v.devices
+    .filter(isDeviceLike)
+    .filter((d, i, all) => all.findIndex((o) => o.id === d.id) === i)
+    .map((d) => rehydrateDevice(d, rackIds.has(d.rackId) ? d.rackId : racks[0]!.id));
+  const deviceIds = new Set(devices.map((d) => d.id));
+  const connections = v.connections.filter((c): c is Connection => isConnectionLike(c) && deviceIds.has(c.a.deviceId) && deviceIds.has(c.b.deviceId));
   const out: Project = {
     version: PROJECT_VERSION,
     id: typeof v.id === 'string' ? v.id : `prj_${Date.now().toString(36)}`,
@@ -46,7 +56,7 @@ export function parseProject(value: unknown): Project {
     racks,
     trays: Array.isArray(v.trays) ? v.trays.map(parseTray).filter((t): t is CableTray => !!t) : [],
     devices,
-    connections: v.connections,
+    connections,
     view: { ...DEFAULT_VIEW, ...(v.view ?? {}) },
     autoOptions: { ...DEFAULT_AUTO_OPTIONS, ...(v.autoOptions ?? {}) },
     updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : new Date().toISOString(),
@@ -71,6 +81,9 @@ function parseRack(r: Partial<Rack> | undefined, i: number): Rack {
   };
   if (isPositive(r?.widthMm)) rack.widthMm = r.widthMm;
   if (isPositive(r?.depthMm)) rack.depthMm = r.depthMm;
+  if (typeof r?.model === 'string' && r.model) rack.model = r.model;
+  if (isPositive(r?.railDepthMm)) rack.railDepthMm = r.railDepthMm;
+  if (isFiniteNum(r?.frontSetbackMm) && r.frontSetbackMm >= 0) rack.frontSetbackMm = r.frontSetbackMm;
   return rack;
 }
 
@@ -86,9 +99,50 @@ function parseTray(t: Partial<CableTray> | undefined, i: number): CableTray | un
   };
 }
 
+function isDeviceLike(d: unknown): d is Device {
+  const x = d as Partial<Device> | null;
+  return (
+    !!x &&
+    typeof x === 'object' &&
+    typeof x.id === 'string' &&
+    !!x.id &&
+    (x.kind === 'pure' || x.kind === 'catalog') &&
+    typeof x.model === 'string' &&
+    isFiniteNum(x.ru) &&
+    isPositive(x.heightRu)
+  );
+}
+
+function isEndpointLike(e: unknown): e is Endpoint {
+  const x = e as Partial<Endpoint> | null;
+  return !!x && typeof x === 'object' && typeof x.deviceId === 'string' && typeof x.portId === 'string';
+}
+
+function isConnectionLike(c: unknown): c is Connection {
+  const x = c as Partial<Connection> | null;
+  return !!x && typeof x === 'object' && typeof x.id === 'string' && isEndpointLike(x.a) && isEndpointLike(x.b) && typeof x.cable === 'string';
+}
+
+function isPortLike(p: unknown): p is PortDef {
+  const x = p as Partial<PortDef> | null;
+  return !!x && typeof x === 'object' && typeof x.id === 'string' && typeof x.name === 'string' && isFiniteNum(x.x) && isFiniteNum(x.y);
+}
+
 /** Catalog devices are stored without ports in share links; regenerate them from the model. */
 function rehydrateDevice(d: Device, rackId: string): Device {
-  const out: Device = { ...d, rackId, portLabels: d.portLabels ?? {} };
+  const out: Device = {
+    ...d,
+    rackId,
+    name: typeof d.name === 'string' ? d.name : d.model,
+    width: isPositive(d.width) ? d.width : RACK_WIDTH,
+    portsFace: d.portsFace === 'front' ? 'front' : 'rear',
+    portLabels: d.portLabels && typeof d.portLabels === 'object' ? d.portLabels : {},
+    ports: Array.isArray(d.ports)
+      ? d.ports
+          .filter(isPortLike)
+          .map((p) => ({ ...p, speeds: Array.isArray(p.speeds) ? p.speeds : [], services: Array.isArray(p.services) ? p.services : [] }))
+      : [],
+  };
   if (d.kind === 'catalog' && (!Array.isArray(d.ports) || d.ports.length === 0)) {
     const m = catalogModel(d.model);
     if (m) {
@@ -98,7 +152,6 @@ function rehydrateDevice(d: Device, rackId: string): Device {
       out.heightRu = m.heightRu;
     }
   }
-  if (!Array.isArray(out.ports)) out.ports = [];
   return out;
 }
 

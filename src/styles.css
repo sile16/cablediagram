@@ -1615,10 +1615,11 @@ table.grid td.wrap {
   box-shadow: 0 2px 8px rgba(20, 30, 50, 0.08);
 }
 
+/* Top right, clear of the hint bar and zoom controls along the bottom. */
 .floor-scale {
   position: absolute;
-  right: 60px;
-  bottom: 16px;
+  right: 16px;
+  top: 16px;
   display: flex;
   align-items: center;
   gap: 6px;

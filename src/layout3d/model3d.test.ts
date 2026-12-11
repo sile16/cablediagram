@@ -146,6 +146,44 @@ describe('multiple racks', () => {
     expect(r.routedMm).toBeGreaterThan(3600);
   });
 
+  it('keeps many cables between racks inside the cabinets and on the tray', () => {
+    const { p } = twoRacks(3000);
+    const y = p.racks[0]!.y;
+    p.trays.push({
+      id: 't1',
+      name: 'Tray 1',
+      points: [
+        { x: 0, y },
+        { x: 6000, y },
+      ],
+      heightMm: 2500,
+      widthMm: 300,
+    });
+    const leaf = p.devices.find((d) => d.name === 'DATA-SW-A')!;
+    const sw = p.devices.find((d) => d.name === 'SPINE')!;
+    const n = Math.min(leaf.ports.length, sw.ports.length);
+    // About 150 cables (ports reused: routing doesn't care), like several arrays cabled to switches in the next rack.
+    p.connections = Array.from({ length: 3 * n }, (_, i) => ({
+      id: `m${i}`,
+      a: { deviceId: leaf.id, portId: leaf.ports[i % n]!.id, optic: null },
+      b: { deviceId: sw.id, portId: sw.ports[i % n]!.id, optic: null },
+      cable: 'lc-om4',
+      category: 'eth' as const,
+      auto: false,
+    }));
+    expect(n).toBeGreaterThan(40);
+    const model = computeModel3D(p);
+    for (const r of model.routes) {
+      expect(r.trayIds).toEqual(['t1']);
+      for (const rm of model.racks) {
+        const half = rm.dims.depthMm / 2;
+        const top = rm.dims.baseMm + rm.dims.heightMm;
+        // Inside the cabinet (below the roof, within the rack's width) the cable stays between the doors.
+        for (const q of r.points) if (q.y < top && Math.abs(q.x - rm.rack.x) < rm.dims.widthMm / 2) expect(Math.abs(q.z - rm.rack.y)).toBeLessThanOrEqual(half);
+      }
+    }
+  });
+
   it('finds a path across joined trays and detours instead of cutting corners', () => {
     const { p, conn } = twoRacks(3000);
     const y = p.racks[0]!.y;

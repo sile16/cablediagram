@@ -183,6 +183,12 @@ export interface Rack {
   /** Cabinet outer width and depth in mm (3D model and cable lengths). Defaults: 600 × 1200. */
   widthMm?: number;
   depthMm?: number;
+  /** Vendor cabinet model (catalog/racks.ts id); its dimensions fill in anything not set here. */
+  model?: string;
+  /** Front-to-rear mounting rail spacing, in mm (most cabinets have adjustable rails). */
+  railDepthMm?: number;
+  /** Front of the cabinet to the front mounting rail, in mm. */
+  frontSetbackMm?: number;
   /** Floor-plan position of the cabinet centre, in mm. */
   x: number;
   y: number;

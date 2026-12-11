@@ -87,3 +87,36 @@ describe('multiple racks', () => {
     expect(validateProject(p).some((i) => i.message === 'Rack 1 and Rack 2 overlap on the floor plan.')).toBe(true);
   });
 });
+
+describe('physical fit', () => {
+  it('flags a chassis deeper than the cabinet leaves room for', () => {
+    const p = standardProject();
+    const deep = () => validateProject(p).filter((i) => /mm deep/.test(i.message));
+    expect(deep()).toEqual([]);
+    p.racks[0]!.depthMm = 600;
+    const fa = p.devices.find((d) => d.kind === 'pure')!;
+    expect(deep().some((i) => i.deviceId === fa.id && i.message.includes('from its front rail to the rear door'))).toBe(true);
+  });
+
+  it('flags a tray that runs through the top of a rack', () => {
+    const p = standardProject();
+    const r = p.racks[0]!;
+    p.trays.push({
+      id: 't',
+      name: 'Tray 1',
+      points: [
+        { x: r.x - 2000, y: r.y },
+        { x: r.x + 2000, y: r.y },
+      ],
+      heightMm: 1500,
+      widthMm: 300,
+    });
+    expect(validateProject(p).some((i) => i.rackId === r.id && /Tray 1 runs over Rack 1/.test(i.message))).toBe(true);
+    p.trays[0]!.heightMm = 2600;
+    expect(validateProject(p).some((i) => /runs over/.test(i.message))).toBe(false);
+    // A tray beside the rack may be low.
+    p.trays[0]!.heightMm = 1500;
+    p.trays[0]!.points = p.trays[0]!.points.map((q) => ({ ...q, y: q.y + 2000 }));
+    expect(validateProject(p).some((i) => /runs over/.test(i.message))).toBe(false);
+  });
+});

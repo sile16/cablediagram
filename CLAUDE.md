@@ -46,6 +46,7 @@ Data flows one way: **Project (model) → auto-cabling/validation (pure function
   - Switch and patch-panel models. Their faceplate port layouts are generated procedurally by `layoutCatalogModel` (dense faceplates switch to compact spacing); there are no bitmap images.
   - Models are generic port layouts grouped by `family` with a `variant` sub-option (speed / cage / port count). `examples` names real Arista / Cisco / Brocade models with that layout (verified against vendor datasheets); `hidden` models stay loadable but aren't offered. Never rename or remove a model id: saved projects and share links reference them. Ports tagged `AUX_SERVICE` (e.g. spine 2× 10G SFP+) are skipped by auto-cabling.
   - `catalogMatrix.test.ts` auto-cables every data / FC model against every Pure fixture and media option and expects zero validation errors; add new models there implicitly by adding them to the catalog.
+  - Rack cabinet models (`racks.ts`): APC, Vertiv, Eaton, CPI, Rittal, Panduit, with outer size, rail-depth range / factory position, front setback and side space, each taken from the cited datasheet. Fields a datasheet doesn't state are left out and `rackDims` (model/physical.ts) falls back to estimates; resolution order is rack override → cabinet model → generic default. Same id rule as switch models.
   - Optic and cable catalog, plus fit rules: cage ↔ optic ↔ cable end.
   - Cable categories, with their colors.
 - `src/cabling/`:

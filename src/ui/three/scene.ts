@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { category } from '../../catalog/categories';
 import { cable as cableById } from '../../catalog/media';
 import { rackToWorld, type CableRoute3D, type Model3D, type RackModel3D, type Vec3 } from '../../layout3d/model3d';
-import { FRONT_CLEARANCE_MM, MM_PER_U, RACK_19_MM } from '../../model/physical';
+import { MM_PER_U, RACK_19_MM } from '../../model/physical';
 import type { CableTray, CategoryId, Connection, Project } from '../../model/types';
 
 export interface FaceTextures {
@@ -137,7 +137,8 @@ export function buildScene(project: Project, model: Model3D, faces: Map<string, 
   for (const rm of model.racks) {
     const rg = new THREE.Group();
     const origin = rackToWorld(rm.rack, rm.dims, { x: HALF, y: 0, z: 0 });
-    rg.position.set(origin.x, 0, origin.z);
+    // Group y = 0 is the bottom of U1; the cabinet stands on the floor below it.
+    rg.position.set(origin.x, origin.y, origin.z);
     rg.rotation.y = (-rm.rack.rotation * Math.PI) / 180;
     buildCabinet(rg, rm, mats, track, opts.showPanels, model.racks.length > 1 && opts.showLabels);
     for (const d of devicesByRack.get(rm.rack.id) ?? []) {
@@ -156,7 +157,7 @@ export function buildScene(project: Project, model: Model3D, faces: Map<string, 
       if (opts.showLabels) {
         const sprite = labelSprite(d.name, track, 26, 'rgba(255,255,255,0.92)');
         sprite.center.set(1, 0.5);
-        sprite.position.set(-rm.dims.widthMm / 2 - 30, (box.y0 + box.y1) / 2, FRONT_CLEARANCE_MM - 10);
+        sprite.position.set(-rm.dims.widthMm / 2 - 30, (box.y0 + box.y1) / 2, rm.dims.frontSetbackMm - 10);
         rg.add(sprite);
       }
     }
@@ -181,20 +182,20 @@ export function buildScene(project: Project, model: Model3D, faces: Map<string, 
   // ---- Floor: 600 mm tiles under everything.
   const bounds = new THREE.Box3();
   for (const rm of model.racks) {
-    for (const z of [-FRONT_CLEARANCE_MM, rm.dims.depthMm - FRONT_CLEARANCE_MM]) {
+    for (const z of [-rm.dims.frontSetbackMm, rm.dims.depthMm - rm.dims.frontSetbackMm]) {
       for (const sx of [-1, 1]) {
         const w = rackToWorld(rm.rack, rm.dims, { x: HALF + (sx * rm.dims.widthMm) / 2, y: 0, z });
         bounds.expandByPoint(new THREE.Vector3(w.x, 0, w.z));
       }
     }
-    bounds.expandByPoint(new THREE.Vector3(rm.rack.x, rm.dims.heightMm + 80, rm.rack.y));
+    bounds.expandByPoint(new THREE.Vector3(rm.rack.x, rm.dims.outerHeightMm, rm.rack.y));
   }
   for (const t of model.trays) for (const q of t.points) bounds.expandByPoint(new THREE.Vector3(q.x, t.heightMm, q.y));
   if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-300, 0, -600), new THREE.Vector3(300, 2000, 600));
   const tile = 600;
   const span = Math.ceil((Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) + 3000) / tile / 2) * 2 * tile;
   const grid = new THREE.GridHelper(span, span / tile, 0xc9ced6, 0xdde1e7);
-  grid.position.set(Math.round((bounds.min.x + bounds.max.x) / 2 / tile) * tile, -40, Math.round((bounds.min.z + bounds.max.z) / 2 / tile) * tile);
+  grid.position.set(Math.round((bounds.min.x + bounds.max.x) / 2 / tile) * tile, -1, Math.round((bounds.min.z + bounds.max.z) / 2 / tile) * tile);
   track(grid.geometry);
   track(grid.material as THREE.Material);
   group.add(grid);
@@ -214,7 +215,7 @@ export function buildScene(project: Project, model: Model3D, faces: Map<string, 
     if (!Number.isFinite(lo)) [lo, hi] = [0, H];
     const spanY = Math.max(hi - lo, 12 * MM_PER_U);
     const mid = Math.min(Math.max((lo + hi) / 2, spanY / 2), H - spanY / 2);
-    center = new THREE.Vector3(rm.rack.x, mid, rm.rack.y);
+    center = new THREE.Vector3(rm.rack.x, mid + rm.dims.baseMm, rm.rack.y);
     const turned = rm.rack.rotation === 90 || rm.rack.rotation === 270;
     size = new THREE.Vector3((turned ? rm.dims.depthMm : rm.dims.widthMm) + 700, spanY + 200, turned ? rm.dims.widthMm : rm.dims.depthMm);
   } else {
@@ -254,20 +255,23 @@ function buildCabinet(
 ) {
   const { dims, rack } = rm;
   const H = dims.heightMm;
-  const zFront = FRONT_CLEARANCE_MM; // three z of the front door plane (rack z = -100)
-  const zRear = -(dims.depthMm - FRONT_CLEARANCE_MM);
+  const zFront = dims.frontSetbackMm; // three z of the front door plane (rack z = -frontSetback)
+  const zRear = -(dims.depthMm - dims.frontSetbackMm);
   const outerHalfW = dims.widthMm / 2;
-  const post = track(new THREE.BoxGeometry(40, H + 80, 40));
+  // Local y = 0 is the bottom of U1; the frame runs from the floor (−base) to the cabinet top.
+  const yFloor = -dims.baseMm;
+  const yTop = dims.outerHeightMm - dims.baseMm;
+  const post = track(new THREE.BoxGeometry(40, yTop - yFloor, 40));
   for (const x of [-outerHalfW + 20, outerHalfW - 20]) {
     for (const z of [zFront - 20, zRear + 20]) {
       const m = new THREE.Mesh(post, mats.frame);
-      m.position.set(x, H / 2, z);
+      m.position.set(x, (yFloor + yTop) / 2, z);
       rg.add(m);
     }
   }
   const beamW = track(new THREE.BoxGeometry(dims.widthMm, 40, 40));
   const beamD = track(new THREE.BoxGeometry(40, 40, dims.depthMm));
-  for (const y of [-20, H + 20]) {
+  for (const y of [yFloor + 20, yTop - 20]) {
     for (const z of [zFront - 20, zRear + 20]) {
       const m = new THREE.Mesh(beamW, mats.frame);
       m.position.set(0, y, z);
@@ -313,22 +317,22 @@ function buildCabinet(
   rg.add(ruRear);
 
   if (showPanels) {
-    const side = track(new THREE.PlaneGeometry(dims.depthMm, H + 80));
+    const side = track(new THREE.PlaneGeometry(dims.depthMm, yTop - yFloor));
     for (const x of [-outerHalfW, outerHalfW]) {
       const m = new THREE.Mesh(side, mats.panel);
       m.rotation.y = Math.PI / 2;
-      m.position.set(x, H / 2, (zFront + zRear) / 2);
+      m.position.set(x, (yFloor + yTop) / 2, (zFront + zRear) / 2);
       rg.add(m);
     }
     const top = track(new THREE.PlaneGeometry(dims.widthMm, dims.depthMm));
     const t = new THREE.Mesh(top, mats.panel);
     t.rotation.x = Math.PI / 2;
-    t.position.set(0, H + 40, (zFront + zRear) / 2);
+    t.position.set(0, yTop, (zFront + zRear) / 2);
     rg.add(t);
   }
   if (showName) {
     const s = labelSprite(rack.name, track, 70, 'rgba(255,255,255,0.95)');
-    s.position.set(0, H + 160, (zFront + zRear) / 2);
+    s.position.set(0, yTop + 120, (zFront + zRear) / 2);
     rg.add(s);
   }
 }

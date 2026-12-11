@@ -15,6 +15,8 @@ import {
   type Optic,
 } from '../catalog/media';
 import { cableLengths } from '../layout3d/model3d';
+import { deviceDepthMm, deviceMount, rackDims } from '../model/physical';
+import { rackModel } from '../catalog/racks';
 import { footprint, rackOf } from '../model/racks';
 import type { Connection, Device, Endpoint, PortDef, Project } from '../model/types';
 import { formatLength } from './lengths';
@@ -27,6 +29,8 @@ export interface Issue {
   connectionId?: string;
   deviceId?: string;
   portId?: string;
+  /** Floor-plan issues: the rack to select there. */
+  rackId?: string;
 }
 
 export interface Finding {
@@ -237,25 +241,50 @@ export function validateProject(project: Project): Issue[] {
 
   // Cable lengths (estimated from the 3D routing).
   const lengths = cableLengths(project);
+  const cableName = (connId: string): string => {
+    const c = project.connections.find((x) => x.id === connId);
+    const a = c && resolveEndpoint(project, c.a);
+    const b = c && resolveEndpoint(project, c.b);
+    return a && b ? `${endLabel(a)} → ${endLabel(b)}` : 'Cable';
+  };
+  const noTray: string[] = [];
   for (const [connId, r] of lengths) {
+    if (r.crossRack && r.trayIds.length === 0) noTray.push(connId);
     // A tray over the middle of two deep racks leaves ~0.5 m at each end; more means the tray doesn't reach the racks.
-    if (r.crossRack && (r.trayIds.length === 0 || r.outsideTrayMm > 2000)) {
+    else if (r.crossRack && r.outsideTrayMm > 2000) {
       issues.push({
         severity: 'warning',
         connectionId: connId,
-        message: project.trays.length
-          ? `Cable between racks runs ${(r.outsideTrayMm / 1000).toFixed(1)} m outside a cable tray; extend a tray over both racks.`
-          : 'Cable between racks has no cable tray; it is routed straight over the top. Add a tray on the Floor plan.',
+        message: `${cableName(connId)} runs ${(r.outsideTrayMm / 1000).toFixed(1)} m outside a cable tray; extend a tray over both racks.`,
       });
     }
     if (!r.tooLong) continue;
-    const c = cableById(project.connections.find((x) => x.id === connId)?.cable);
+    const conn = project.connections.find((x) => x.id === connId);
+    const c = cableById(conn?.cable);
+    const advice =
+      c?.kind === 'fiber'
+        ? 'order a custom length or add a patch panel'
+        : c?.kind === 'aoc'
+          ? 'use optics and fiber instead'
+          : 'use optics and fiber or an AOC instead';
     issues.push({
       severity: 'warning',
       connectionId: connId,
       message: r.override
-        ? `Cable length ${formatLength(r.lengthM)} is shorter than the estimated run of ${r.neededM.toFixed(1)} m.`
-        : `${c?.label ?? 'Cable'} needs about ${r.neededM.toFixed(1)} m, longer than the longest standard ${formatLength(r.lengthM)}; use optics or AOC instead.`,
+        ? `${cableName(connId)}: ${formatLength(r.lengthM)} is shorter than the estimated run of ${r.neededM.toFixed(1)} m.`
+        : `${cableName(connId)}: ${c?.label ?? 'cable'} needs about ${r.neededM.toFixed(1)} m, longer than the longest standard ${formatLength(r.lengthM)}; ${advice}.`,
+    });
+  }
+  if (noTray.length) {
+    const first = project.connections.find((x) => x.id === noTray[0]);
+    const dev = first && project.devices.find((d) => d.id === first.a.deviceId);
+    issues.push({
+      severity: 'warning',
+      rackId: dev?.rackId,
+      message:
+        noTray.length === 1
+          ? `${cableName(noTray[0]!)} runs between racks with no cable tray; it is routed straight over the top. Add a tray on the Floor plan.`
+          : `${noTray.length} cables between racks have no cable tray; they are routed straight over the top. Add a tray on the Floor plan.`,
     });
   }
 
@@ -279,6 +308,57 @@ export function validateProject(project: Project): Issue[] {
     }
   }
 
+  // Chassis that don't fit the cabinet's depth (door to door, from the rail they're fixed to).
+  for (const d of project.devices) {
+    const rack = rackOf(project, d);
+    const dims = rackDims(rack);
+    const depth = deviceDepthMm(d);
+    const front = deviceMount(d) === 'front';
+    // Room from the mounting rail to the far door, less ~20 mm for the door itself.
+    const room = front ? dims.depthMm - dims.frontSetbackMm - 20 : dims.frontSetbackMm + dims.railDepthMm - 20;
+    const maxEq = rackModel(rack.model)?.maxEquipmentDepthMm;
+    const where = multi ? ` ${rack.name}` : ' the rack';
+    if (depth > room) {
+      issues.push({
+        severity: 'warning',
+        deviceId: d.id,
+        message: `${d.name} is ${depth} mm deep but${where} has ${Math.round(room)} mm from its ${front ? 'front' : 'rear'} rail to the ${front ? 'rear' : 'front'} door. Use a deeper rack or move the rails.`,
+      });
+    } else if (maxEq && depth > maxEq) {
+      issues.push({
+        severity: 'warning',
+        deviceId: d.id,
+        message: `${d.name} is ${depth} mm deep; the ${rack.name} cabinet takes equipment up to ${maxEq} mm.`,
+      });
+    }
+  }
+
+  // Trays must clear the top of the racks they pass over.
+  for (const t of project.trays)
+    for (const rack of project.racks) {
+      const f = footprint(rack);
+      const top = rackDims(rack).outerHeightMm;
+      if (t.heightMm >= top) continue;
+      const over = t.points.some((q, i) => {
+        const prev = t.points[i - 1];
+        if (!prev) return false;
+        const steps = Math.max(1, Math.ceil(Math.hypot(q.x - prev.x, q.y - prev.y) / 25));
+        for (let k = 0; k <= steps; k++) {
+          const x = prev.x + ((q.x - prev.x) * k) / steps;
+          const y = prev.y + ((q.y - prev.y) * k) / steps;
+          if (Math.abs(x - rack.x) < f.sx / 2 && Math.abs(y - rack.y) < f.sy / 2) return true;
+        }
+        return false;
+      });
+      if (over) {
+        issues.push({
+          severity: 'warning',
+          rackId: rack.id,
+          message: `${t.name} runs over ${rack.name} at ${(t.heightMm / 1000).toFixed(2)} m, below the top of the rack (${(top / 1000).toFixed(2)} m). Raise the tray.`,
+        });
+      }
+    }
+
   // Racks standing in the same floor space.
   for (let i = 0; i < project.racks.length; i++)
     for (let j = i + 1; j < project.racks.length; j++) {
@@ -288,7 +368,7 @@ export function validateProject(project: Project): Issue[] {
       const fb = footprint(b);
       // 10 mm tolerance: racks bolted side by side touch.
       if (Math.abs(a.x - b.x) < (fa.sx + fb.sx) / 2 - 10 && Math.abs(a.y - b.y) < (fa.sy + fb.sy) / 2 - 10) {
-        issues.push({ severity: 'warning', message: `${a.name} and ${b.name} overlap on the floor plan.` });
+        issues.push({ severity: 'warning', rackId: b.id, message: `${a.name} and ${b.name} overlap on the floor plan.` });
       }
     }
 
