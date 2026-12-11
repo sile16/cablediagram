@@ -52,13 +52,46 @@ export async function mockPureApi(page: Page): Promise<string[]> {
   return requests;
 }
 
+/** Collect page errors and console errors (tests assert the list stays empty). */
+export function watchErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
+  });
+  return errors;
+}
+
+/** Simulate a purerackdiagram outage: every request answers with an API error (no network-level failure, so no console noise). */
+export async function failPureApi(page: Page): Promise<string[]> {
+  const requests: string[] = [];
+  await page.route(/rackdiagram\?/, async (route) => {
+    requests.push(new URL(route.request().url()).search);
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({ error: 'Simulated outage' }),
+    });
+  });
+  return requests;
+}
+
+/** Open the Share dialog, pick who the link is for and return the link. */
+export async function getShareLink(page: Page, mode: 'Edit a copy' | 'View only'): Promise<string> {
+  await page.getByTestId('share').click();
+  const dialog = page.getByTestId('share-dialog');
+  await dialog.getByRole('radio', { name: mode }).click();
+  const input = dialog.getByTestId('share-link');
+  await expect(input).toHaveValue(mode === 'View only' ? /#view&s=2z\./ : /#s=2z\./);
+  const url = await input.inputValue();
+  await page.getByRole('button', { name: 'Done' }).click();
+  return url;
+}
+
 export const test = base.extend<{ errors: string[] }>({
   errors: async ({ page }, use) => {
-    const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-    page.on('console', (m) => {
-      if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-    });
+    const errors = watchErrors(page);
     await mockPureApi(page);
     await use(errors);
     expect(errors, 'no console errors').toEqual([]);

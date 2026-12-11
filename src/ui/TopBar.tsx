@@ -4,11 +4,12 @@ import { buildExportSvg, svgToPng } from '../export/image';
 import { bomCsv, portMapCsv } from '../export/portmap';
 import { computeScene } from '../layout/router';
 import { emptyProject } from '../model/factory';
-import { downloadBlob, downloadText, FILE_EXTENSION, loadBackup, parseProject, safeFilename, serializeProject, shareUrl } from '../state/persistence';
+import { downloadBlob, downloadText, FILE_EXTENSION, loadBackup, parseProject, safeFilename, serializeProject } from '../state/persistence';
 import { store, useStore } from '../state/store';
 import { Icon, Modal, Select, TextInput } from './common';
 import { useClickOutside } from './useClickOutside';
 import { ROUTING_OPTIONS } from './routingOptions';
+import { ShareDialog } from './ShareDialog';
 
 function Menu({
   label,
@@ -46,9 +47,11 @@ export function TopBar({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | nul
   const canRedo = useStore((s) => s.future.length > 0);
   const tool = useStore((s) => s.tool);
   const images = useStore((s) => s.images);
+  const readOnly = useStore((s) => s.readOnly);
   const fileRef = useRef<HTMLInputElement>(null);
   const [confirmNew, setConfirmNew] = useState(false);
   const [help, setHelp] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const s = store.getState();
 
   const exportImage = async (kind: 'svg' | 'png') => {
@@ -108,16 +111,6 @@ export function TopBar({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | nul
     }
   };
 
-  const share = async () => {
-    const url = shareUrl(store.getState().project);
-    try {
-      await navigator.clipboard.writeText(url);
-      s.toast('success', `Share link copied (${Math.round(url.length / 1024)} KB). Anyone with the link gets a copy of this rack.`);
-    } catch {
-      window.prompt('Copy this share link:', url);
-    }
-  };
-
   return (
     <header className="topbar">
       <div className="brand">
@@ -129,46 +122,62 @@ export function TopBar({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | nul
         </svg>
         <span>Cable Diagram</span>
       </div>
-      <TextInput
-        className="project-name"
-        ariaLabel="Project name"
-        value={project.name}
-        onCommit={(v) => s.commit((p) => void (p.name = v.trim() || 'New rack'))}
-      />
+      {readOnly ? (
+        <span className="project-name readonly" title={project.name} data-testid="project-name">
+          {project.name}
+        </span>
+      ) : (
+        <TextInput
+          className="project-name"
+          ariaLabel="Project name"
+          value={project.name}
+          onCommit={(v) => s.commit((p) => void (p.name = v.trim() || 'New rack'))}
+        />
+      )}
 
       <Menu label="File" icon="file" testId="menu-file">
-        {(close) => (
-          <>
-            <button type="button" role="menuitem" onClick={() => (close(), setConfirmNew(true))}>
-              New project
-            </button>
-            <button type="button" role="menuitem" onClick={() => (close(), fileRef.current?.click())}>
-              Open project…
-            </button>
+        {(close) =>
+          readOnly ? (
             <button
               type="button"
               role="menuitem"
               onClick={() => (close(), downloadText(`${safeFilename(project.name)}${FILE_EXTENSION}`, serializeProject(project), 'application/json'))}
             >
-              Save project file <span className="menu-hint">Ctrl/⌘+S</span>
+              Download project file
             </button>
-            <div className="menu-sep" />
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                close();
-                const b = loadBackup();
-                if (b) {
-                  s.loadProject(b);
-                  s.toast('info', `Restored "${b.name}" from before the last shared link was opened.`);
-                } else s.toast('info', 'No earlier project to restore.');
-              }}
-            >
-              Restore previous local project
-            </button>
-          </>
-        )}
+          ) : (
+            <>
+              <button type="button" role="menuitem" onClick={() => (close(), setConfirmNew(true))}>
+                New project
+              </button>
+              <button type="button" role="menuitem" onClick={() => (close(), fileRef.current?.click())}>
+                Open project…
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => (close(), downloadText(`${safeFilename(project.name)}${FILE_EXTENSION}`, serializeProject(project), 'application/json'))}
+              >
+                Save project file <span className="menu-hint">Ctrl/⌘+S</span>
+              </button>
+              <div className="menu-sep" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  const b = loadBackup();
+                  if (b) {
+                    s.loadProject(b);
+                    s.toast('info', `Restored "${b.name}" from before the last shared link was opened.`);
+                  } else s.toast('info', 'No earlier project to restore.');
+                }}
+              >
+                Restore previous local project
+              </button>
+            </>
+          )
+        }
       </Menu>
       <input
         ref={fileRef}
@@ -178,40 +187,44 @@ export function TopBar({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | nul
         onChange={(e) => e.target.files?.[0] && void openFile(e.target.files[0]).finally(() => (e.target.value = ''))}
       />
 
-      <div className="group">
-        <button type="button" className="tb-btn" disabled={!canUndo} onClick={s.undo} title="Undo (Ctrl/⌘+Z)" aria-label="Undo">
-          <Icon name="undo" size={15} />
-        </button>
-        <button type="button" className="tb-btn" disabled={!canRedo} onClick={s.redo} title="Redo (Ctrl/⌘+Shift+Z)" aria-label="Redo">
-          <Icon name="redo" size={15} />
-        </button>
-      </div>
+      {!readOnly && (
+        <>
+          <div className="group">
+            <button type="button" className="tb-btn" disabled={!canUndo} onClick={s.undo} title="Undo (Ctrl/⌘+Z)" aria-label="Undo">
+              <Icon name="undo" size={15} />
+            </button>
+            <button type="button" className="tb-btn" disabled={!canRedo} onClick={s.redo} title="Redo (Ctrl/⌘+Shift+Z)" aria-label="Redo">
+              <Icon name="redo" size={15} />
+            </button>
+          </div>
 
-      <div className="group" role="radiogroup" aria-label="Tool">
-        <button
-          type="button"
-          role="radio"
-          aria-checked={tool === 'select'}
-          className={`tb-btn${tool === 'select' ? ' active' : ''}`}
-          onClick={() => s.setTool('select')}
-          title="Select & move (V)"
-        >
-          <Icon name="cursor" size={15} />
-          <span className="tb-label">Select</span>
-        </button>
-        <button
-          type="button"
-          role="radio"
-          aria-checked={tool === 'connect'}
-          className={`tb-btn${tool === 'connect' ? ' active' : ''}`}
-          onClick={() => s.setTool('connect')}
-          title="Draw a cable between two ports (C)"
-          data-testid="tool-connect"
-        >
-          <Icon name="cable" size={15} />
-          <span className="tb-label">Connect</span>
-        </button>
-      </div>
+          <div className="group" role="radiogroup" aria-label="Tool">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={tool === 'select'}
+              className={`tb-btn${tool === 'select' ? ' active' : ''}`}
+              onClick={() => s.setTool('select')}
+              title="Select & move (V)"
+            >
+              <Icon name="cursor" size={15} />
+              <span className="tb-label">Select</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={tool === 'connect'}
+              className={`tb-btn${tool === 'connect' ? ' active' : ''}`}
+              onClick={() => s.setTool('connect')}
+              title="Draw a cable between two ports (C)"
+              data-testid="tool-connect"
+            >
+              <Icon name="cable" size={15} />
+              <span className="tb-label">Connect</span>
+            </button>
+          </div>
+        </>
+      )}
 
       <div className="group" role="radiogroup" aria-label="Rack face">
         {(['rear', 'front'] as const).map((f) => (
@@ -243,7 +256,7 @@ export function TopBar({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | nul
       <button type="button" className="tb-btn" onClick={() => setHelp(true)} title="Keyboard shortcuts and help (?)" aria-label="Help">
         <Icon name="help" size={15} />
       </button>
-      <button type="button" className="tb-btn" onClick={() => void share()} title="Copy a link that opens a copy of this rack" data-testid="share">
+      <button type="button" className="tb-btn" onClick={() => setSharing(true)} title="Share a link to this rack" data-testid="share">
         <Icon name="share" size={15} />
         <span className="tb-label">Share</span>
       </button>
@@ -303,13 +316,15 @@ export function TopBar({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | nul
           The current rack is cleared. You can undo with Ctrl/⌘+Z, or cancel and save it first from File → Save project file.
         </Modal>
       )}
-      {help && <HelpDialog onClose={() => setHelp(false)} />}
+      {help && <HelpDialog readOnly={readOnly} onClose={() => setHelp(false)} />}
+      {sharing && <ShareDialog onClose={() => setSharing(false)} />}
     </header>
   );
 }
 
-function HelpDialog({ onClose }: { onClose: () => void }) {
-  const rows: [string, string][] = [
+function HelpDialog({ readOnly, onClose }: { readOnly: boolean; onClose: () => void }) {
+  const editOnly = new Set(['V', 'C', 'Delete', 'Ctrl/⌘ + Z / Shift+Z', 'Ctrl/⌘ + S']);
+  const allRows: [string, string][] = [
     ['V', 'Select / move tool'],
     ['C', 'Connect tool (click two ports)'],
     ['R', 'Toggle rear / front'],
@@ -322,6 +337,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
     ['Ctrl/⌘ + Z / Shift+Z', 'Undo / redo'],
     ['Ctrl/⌘ + S', 'Save project file'],
   ];
+  const rows = readOnly ? allRows.filter(([k]) => !editOnly.has(k)) : allRows;
   return (
     <Modal
       title="Using the cable diagram builder"
@@ -332,17 +348,26 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
         </button>
       }
     >
-      <p style={{ marginTop: 0 }}>
-        <strong>Build:</strong> choose a FlashArray / FlashBlade model (or paste a purerackdiagram link) and your switches in Quick Build. Ports are cabled
-        automatically.
-      </p>
-      <p>
-        <strong>Move a port:</strong> click a cable, then drag its <strong>A</strong> or <strong>B</strong> handle onto another port. Green ports are
-        compatible, amber ports swap with the cable already there. You can also change ports from the inspector.
-      </p>
-      <p>
-        <strong>Move a device:</strong> drag it to free rack units. <strong>Rename</strong> devices in the inspector; names are used in the port map.
-      </p>
+      {readOnly ? (
+        <p style={{ marginTop: 0 }}>
+          You are viewing a shared rack. Hover or click a cable to highlight it, show and hide cable types under <strong>Layers</strong>, and export the
+          diagram, port map or bill of materials. To change the rack, choose <strong>Make an editable copy</strong>.
+        </p>
+      ) : (
+        <>
+          <p style={{ marginTop: 0 }}>
+            <strong>Build:</strong> choose a FlashArray / FlashBlade model (or paste a purerackdiagram link) and your switches in Quick Build. Ports are cabled
+            automatically.
+          </p>
+          <p>
+            <strong>Move a port:</strong> click a cable, then drag its <strong>A</strong> or <strong>B</strong> handle onto another port. Green ports are
+            compatible, amber ports swap with the cable already there. You can also change ports from the inspector.
+          </p>
+          <p>
+            <strong>Move a device:</strong> drag it to free rack units. <strong>Rename</strong> devices in the inspector; names are used in the port map.
+          </p>
+        </>
+      )}
       <table className="shortcut-table">
         <tbody>
           {rows.map(([k, v]) => (
