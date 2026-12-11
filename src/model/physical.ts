@@ -100,7 +100,27 @@ export function rackDims(rack: RackShape, slackM?: number): RackDims {
 export function railDepthRange(rack: RackShape): { min: number; max: number } {
   const m = rackModel(rack.model);
   const d = rackDims(rack);
-  return { min: m?.railDepth?.minMm ?? MIN_RAIL_DEPTH_MM, max: Math.min(m?.railDepth?.maxMm ?? Infinity, d.depthMm - d.frontSetbackMm - 50) };
+  const max = Math.min(m?.railDepth?.maxMm ?? Infinity, d.depthMm - d.frontSetbackMm - 50);
+  // Same clamp as rackDims: in a shallow cabinet the minimum gives way to what fits.
+  return { min: Math.min(m?.railDepth?.minMm ?? MIN_RAIL_DEPTH_MM, max), max };
+}
+
+/** Drop a rack's vendor model but keep its geometry: size and the vendor's rail positions become overrides. */
+export function detachCabinetModel(r: Rack): void {
+  const m = rackModel(r.model);
+  if (!m) return void delete r.model;
+  r.widthMm ??= m.widthMm;
+  r.depthMm ??= m.depthMm;
+  if (m.railDepth?.defaultMm !== undefined) r.railDepthMm ??= m.railDepth.defaultMm;
+  if (m.frontSetbackMm !== undefined) r.frontSetbackMm ??= m.frontSetbackMm;
+  delete r.model;
+}
+
+/** Clear rail overrides that no longer fit the rack (after a size or setback change). */
+export function dropInvalidRailOverrides(r: Rack): void {
+  if (r.frontSetbackMm !== undefined && r.frontSetbackMm > rackDims(r).depthMm / 2) delete r.frontSetbackMm;
+  const range = railDepthRange(r);
+  if (r.railDepthMm !== undefined && (r.railDepthMm < range.min || r.railDepthMm > range.max)) delete r.railDepthMm;
 }
 
 /** Typical chassis depth by device kind / role. */

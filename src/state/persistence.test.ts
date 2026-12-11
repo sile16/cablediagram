@@ -81,6 +81,25 @@ describe('parseProject', () => {
     expect(p.connections.map((c) => c.id)).toEqual(['c1']);
   });
 
+  it('regenerates a catalog device whose stored ports are all damaged', () => {
+    const base = saved();
+    base.devices = [
+      {
+        id: 'd1',
+        name: 'SW',
+        role: 'data',
+        kind: 'catalog',
+        model: 'eth-48x25g-8x100g',
+        rackId: 'rack_1',
+        ru: 1,
+        heightRu: 1,
+        portsFace: 'rear',
+        ports: [{ id: 'e1' }],
+      },
+    ];
+    expect(parseProject(base).devices[0]!.ports.length).toBeGreaterThan(40);
+  });
+
   it('keeps trays with at least two valid points', () => {
     const base = saved();
     base.trays = [

@@ -1,6 +1,6 @@
 import { CATEGORIES, category } from '../catalog/categories';
 import { catalogModel } from '../catalog/devices';
-import { cable as cableById, optic as opticById } from '../catalog/media';
+import { cable as cableById, optic as opticById, reachLabel } from '../catalog/media';
 import { portDisplayName, resolveEndpoint } from '../cabling/validate';
 import { formatLength } from '../cabling/lengths';
 import { cableLengths } from '../layout3d/model3d';
@@ -180,7 +180,7 @@ export function buildBom(project: Project): BomLine[] {
   }
   for (const [id, set] of [...opticPorts].sort((a, b) => naturalCompare(a[0], b[0]))) {
     const o = opticById(id);
-    lines.push({ kind: 'Optic', item: o?.label ?? id, detail: o ? `${o.connector}, ${o.media}, ${o.reach}` : '', qty: set.size });
+    lines.push({ kind: 'Optic', item: o?.label ?? id, detail: o ? [o.connector, o.media, reachLabel(o)].filter(Boolean).join(', ') : '', qty: set.size });
   }
   for (const [id, pieces] of [...cablePieces].sort((a, b) => naturalCompare(a[0], b[0]))) {
     const cb = cableById(id);

@@ -4,12 +4,15 @@
  */
 
 import {
+  BASE_T_REACH_M,
   cable as cableById,
   cableEndFor,
   describeEnd,
   formFactorFits,
+  gradeLabel,
   isPluggableCage,
   optic as opticById,
+  reachLabel,
   speedValue,
   type Cable,
   type Optic,
@@ -31,6 +34,8 @@ export interface Issue {
   portId?: string;
   /** Floor-plan issues: the rack to select there. */
   rackId?: string;
+  /** Every cable a grouped issue is about (counted on each cable's hover tip). */
+  connectionIds?: string[];
 }
 
 export interface Finding {
@@ -69,6 +74,32 @@ export function portDisplayName(device: Device, port: PortDef): string {
 
 function endLabel(r: Resolved): string {
   return `${r.device.name} ${portDisplayName(r.device, r.port)}`;
+}
+
+/**
+ * The shortest reach that limits a link: each end's optic on this cable grade, or the twisted-pair
+ * limit between two native RJ45 ports at their common speed.
+ */
+function reachLimit(project: Pick<Project, 'devices'>, conn: Connection, c: Cable): { m: number; what: string } | undefined {
+  if (!c.grade) return undefined;
+  const grade = gradeLabel(c.grade);
+  let best: { m: number; what: string } | undefined;
+  const consider = (m: number | undefined, what: string) => {
+    if (m !== undefined && (!best || m < best.m)) best = { m, what };
+  };
+  for (const ep of [conn.a, conn.b]) {
+    const o = opticById(ep.optic);
+    if (o) consider(o.reachM[c.grade], `${o.phy} on ${grade}`);
+  }
+  const ra = resolveEndpoint(project, conn.a);
+  const rb = resolveEndpoint(project, conn.b);
+  if (ra?.port.cage === 'rj45' && rb?.port.cage === 'rj45') {
+    const top = (p: PortDef) => Math.max(0, ...p.speeds.map(speedValue));
+    const speed = Math.min(top(ra.port), top(rb.port));
+    const key = Object.keys(BASE_T_REACH_M).find((k) => speedValue(k) === speed);
+    if (key) consider(BASE_T_REACH_M[key]![c.grade], `${speed === 0.1 ? '100BASE-TX' : speed === 1 ? '1000BASE-T' : `${speed}GBASE-T`} on ${grade}`);
+  }
+  return best;
 }
 
 /** Physical checks for one end of a link. */
@@ -119,7 +150,10 @@ function checkEnd(r: Resolved, ep: Endpoint, c: Cable, isTrunk: boolean, isA: bo
     out.err(`${where}: ${o.label} has a ${o.connector} connector but the cable end is ${end.connector}.`);
   }
   if (o.media !== 'copper' && c.media !== 'copper' && o.media !== c.media) {
-    out.warn(`${where}: ${o.label} is ${o.media} but ${c.label} is ${c.media}.`);
+    const kind = (m: string) => (m === 'MMF' ? 'multimode' : 'single-mode');
+    out.err(`${where}: ${o.label} needs ${kind(o.media)} fiber but ${c.label} is ${kind(c.media)}.`);
+  } else if (c.grade && o.reachM[c.grade] === undefined && Object.keys(o.reachM).length) {
+    out.err(`${where}: ${o.label} is not specified over ${gradeLabel(c.grade)} (${reachLabel(o)}).`);
   }
   if (port.protocol !== 'passive' && o.protocol !== port.protocol) {
     out.err(`${where}: ${o.protocol.toUpperCase()} optic in a ${port.protocol.toUpperCase()} port.`);
@@ -175,6 +209,21 @@ export function validateConnection(project: Pick<Project, 'devices'>, conn: Conn
   const pb = rb.port.protocol;
   if (pa !== 'passive' && pb !== 'passive' && pa !== pb) {
     out.err(`Protocol mismatch: ${pa.toUpperCase()} port connected to ${pb.toUpperCase()} port.`);
+  }
+
+  // The optics at the two ends must be the same type (SR with SR, LR with LR); a breakout's legs use the trunk optic's peer.
+  if (pa !== 'passive' && pb !== 'passive') {
+    const oa = opticById(conn.a.optic);
+    const ob = opticById(conn.b.optic);
+    if (oa && ob) {
+      const [trunk, leg] = c.breakoutLanes ? (aTrunk ? [oa, ob] : [ob, oa]) : [undefined, undefined];
+      if (trunk && leg) {
+        const peer = opticById(trunk.breakoutPeer);
+        if (peer && peer.phy !== leg.phy) out.err(`Optics don't match: ${trunk.label} breaks out to ${peer.phy}, but the lane end has ${leg.phy}.`);
+      } else if (oa.phy !== ob.phy) {
+        out.err(`Optics don't match: ${oa.phy} at end A, ${ob.phy} at end B.`);
+      }
+    }
   }
 
   // End-to-end speed (skip when a passive panel is in the middle of the link).
@@ -258,9 +307,18 @@ export function validateProject(project: Project): Issue[] {
         message: `${cableName(connId)} runs ${(r.outsideTrayMm / 1000).toFixed(1)} m outside a cable tray; extend a tray over both racks.`,
       });
     }
-    if (!r.tooLong) continue;
     const conn = project.connections.find((x) => x.id === connId);
     const c = cableById(conn?.cable);
+    const limit = conn && c && reachLimit(project, conn, c);
+    const runM = r.override ? r.lengthM : r.neededM;
+    if (limit && runM > limit.m) {
+      issues.push({
+        severity: 'warning',
+        connectionId: connId,
+        message: `${cableName(connId)}: about ${runM.toFixed(1)} m, beyond the ${limit.m} m reach of ${limit.what}. Use a better fiber grade, a longer-reach optic, or move the devices closer.`,
+      });
+    }
+    if (!r.tooLong) continue;
     const advice =
       c?.kind === 'fiber'
         ? 'order a custom length or add a patch panel'
@@ -278,13 +336,15 @@ export function validateProject(project: Project): Issue[] {
   if (noTray.length) {
     const first = project.connections.find((x) => x.id === noTray[0]);
     const dev = first && project.devices.find((d) => d.id === first.a.deviceId);
+    const n = noTray.length;
+    const what = n === 1 ? `${cableName(noTray[0]!)} runs` : `${n} cables run`;
     issues.push({
       severity: 'warning',
       rackId: dev?.rackId,
-      message:
-        noTray.length === 1
-          ? `${cableName(noTray[0]!)} runs between racks with no cable tray; it is routed straight over the top. Add a tray on the Floor plan.`
-          : `${noTray.length} cables between racks have no cable tray; they are routed straight over the top. Add a tray on the Floor plan.`,
+      connectionIds: noTray,
+      message: project.trays.length
+        ? `${what} between racks that no connected cable tray links, so ${n === 1 ? 'it is' : 'they are'} routed straight over the top. Extend or join the trays on the Floor plan (tray ends within 0.6 m join).`
+        : `${what} between racks with no cable tray, so ${n === 1 ? 'it is' : 'they are'} routed straight over the top. Add a tray on the Floor plan.`,
     });
   }
 

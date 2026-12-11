@@ -208,6 +208,9 @@ export function FloorPlan() {
   useEffect(() => {
     if (tool !== 'tray') return;
     const onKey = (e: KeyboardEvent) => {
+      // Typing in a field (e.g. the Inspector) keeps its own keys.
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (e.key === 'Escape') {
         e.stopImmediatePropagation();
         setDraft([]);

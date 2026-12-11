@@ -143,7 +143,7 @@ function rehydrateDevice(d: Device, rackId: string): Device {
           .map((p) => ({ ...p, speeds: Array.isArray(p.speeds) ? p.speeds : [], services: Array.isArray(p.services) ? p.services : [] }))
       : [],
   };
-  if (d.kind === 'catalog' && (!Array.isArray(d.ports) || d.ports.length === 0)) {
+  if (d.kind === 'catalog' && out.ports.length === 0) {
     const m = catalogModel(d.model);
     if (m) {
       const l = layoutCatalogModel(m);

@@ -30,7 +30,7 @@ export function useIssueIndex() {
     const byConn = new Map<string, Issue[]>();
     const byDevice = new Map<string, Issue[]>();
     for (const i of issues) {
-      if (i.connectionId) byConn.set(i.connectionId, [...(byConn.get(i.connectionId) ?? []), i]);
+      for (const id of new Set([...(i.connectionId ? [i.connectionId] : []), ...(i.connectionIds ?? [])])) byConn.set(id, [...(byConn.get(id) ?? []), i]);
       if (i.deviceId) byDevice.set(i.deviceId, [...(byDevice.get(i.deviceId) ?? []), i]);
     }
     return { issues, byConn, byDevice };

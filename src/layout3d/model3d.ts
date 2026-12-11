@@ -482,8 +482,10 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
   const upToRoof = (rm: RackModel3D, local: Vec3, face: Face, side: 'left' | 'right', lane?: { cx: number; dz: number }): Vec3[] => {
     const o = out(local, face);
     const cx = lane?.cx ?? rm.channelX[side];
-    const z = rm.channelZ[face] + (face === 'rear' ? -1 : 1) * (lane?.dz ?? 0);
-    return [local, o, { x: o.x, y: o.y, z }, { x: cx, y: o.y, z }, { x: cx, y: rm.roofY, z }];
+    const ch = rm.channelZ[face];
+    // Across the rack in the channel behind the doors, then to the lane's depth once inside the side manager.
+    const z = ch + (face === 'rear' ? -1 : 1) * (lane?.dz ?? 0);
+    return [local, o, { x: o.x, y: o.y, z: ch }, { x: cx, y: o.y, z: ch }, { x: cx, y: o.y, z }, { x: cx, y: rm.roofY, z }];
   };
 
   for (const plan of plans) {
@@ -505,14 +507,19 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
         const { cx, dz } = takeLane(rm, side);
         const za = rm.channelZ[pa.face] + (pa.face === 'rear' ? -dz : dz);
         const zb = rm.channelZ[pb.face] + (pb.face === 'rear' ? -dz : dz);
+        const ca = rm.channelZ[pa.face];
+        const cb = rm.channelZ[pb.face];
+        // Horizontal runs stay in the channels; the lane's depth offset is taken only inside the side manager.
         local = [
           la,
           a1,
-          { x: a1.x, y: a1.y, z: za },
+          { x: a1.x, y: a1.y, z: ca },
+          { x: cx, y: a1.y, z: ca },
           { x: cx, y: a1.y, z: za },
           { x: cx, y: b1.y, z: za },
           { x: cx, y: b1.y, z: zb },
-          { x: b1.x, y: b1.y, z: zb },
+          { x: cx, y: b1.y, z: cb },
+          { x: b1.x, y: b1.y, z: cb },
           b1,
           lb,
         ];

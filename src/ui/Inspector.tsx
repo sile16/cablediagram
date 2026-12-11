@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CATEGORIES, category } from '../catalog/categories';
 import { catalogModel } from '../catalog/devices';
-import { CABLES, OPTICS, cable as cableById, formFactorFits, isPluggableCage } from '../catalog/media';
+import { CABLES, OPTICS, cable as cableById, formFactorFits, isPluggableCage, optic as opticById, reachLabel } from '../catalog/media';
 import { isBreakoutPair } from '../cabling/autocable';
 import { formatLength } from '../cabling/lengths';
 import { cableLengths } from '../layout3d/model3d';
@@ -11,6 +11,8 @@ import {
   RACK_DEPTH_RANGE,
   RACK_WIDTH_RANGE,
   defaultDepthMm,
+  detachCabinetModel,
+  dropInvalidRailOverrides,
   deviceMount,
   rackDims,
   railDepthRange,
@@ -671,7 +673,7 @@ function EndEditor({ conn, end, project }: { conn: Connection; end: 'a' | 'b'; p
           options={portOptions}
         />
       </Field>
-      <Field label="Optic / transceiver">
+      <Field label="Optic / transceiver" hint={opticById(ep.optic) ? `${opticById(ep.optic)!.phy} · reach ${reachLabel(opticById(ep.optic)!)}` : undefined}>
         <Select
           ariaLabel={`End ${end} optic`}
           value={ep.optic ?? ''}
@@ -895,12 +897,8 @@ function RackFields({ rack, project }: { rack: Rack; project: Project }) {
               }
               edit((r) => {
                 const m = rackModel(r.model);
-                if (m && m.ru !== h) {
-                  // A different height is a different cabinet: keep the size, drop the model.
-                  r.widthMm ??= m.widthMm;
-                  r.depthMm ??= m.depthMm;
-                  delete r.model;
-                }
+                // A different height is a different cabinet: keep its geometry, drop the model.
+                if (m && m.ru !== h) detachCabinetModel(r);
                 r.heightRu = h;
               });
             }}
@@ -916,12 +914,10 @@ function RackFields({ rack, project }: { rack: Rack; project: Project }) {
   );
 }
 
-/** Change a rack's width or depth, dropping a rail override that no longer fits. */
+/** Change a rack's width or depth, dropping rail overrides that no longer fit. */
 function setCabinetSize(r: Rack, key: 'widthMm' | 'depthMm', mm: number) {
   r[key] = mm;
-  const range = railDepthRange(r);
-  if (r.railDepthMm !== undefined && (r.railDepthMm < range.min || r.railDepthMm > range.max)) delete r.railDepthMm;
-  if (r.frontSetbackMm !== undefined && r.frontSetbackMm > rackDims(r).depthMm / 2) delete r.frontSetbackMm;
+  dropInvalidRailOverrides(r);
 }
 
 /** Cabinet model (vendor or generic size), and the mounting-rail position. */
@@ -967,9 +963,9 @@ function CabinetFields({ rack, project }: { rack: Rack; project: Project }) {
       });
     } else {
       edit((r) => {
+        detachCabinetModel(r);
         r.widthMm = dims.widthMm;
         r.depthMm = dims.depthMm;
-        delete r.model;
       });
     }
   };
@@ -1028,7 +1024,13 @@ function CabinetFields({ rack, project }: { rack: Rack; project: Project }) {
             value={rack.frontSetbackMm !== undefined ? String(rack.frontSetbackMm) : ''}
             placeholder={String(Math.round(dims.frontSetbackMm))}
             validate={(v) => v.trim() === '' || mmInput(v, 0, Math.round(dims.depthMm / 2))}
-            onCommit={(v) => edit((r) => (v.trim() === '' ? delete r.frontSetbackMm : void (r.frontSetbackMm = Number(v))))}
+            onCommit={(v) =>
+              edit((r) => {
+                if (v.trim() === '') delete r.frontSetbackMm;
+                else r.frontSetbackMm = Number(v);
+                dropInvalidRailOverrides(r);
+              })
+            }
           />
         </Field>
       </div>

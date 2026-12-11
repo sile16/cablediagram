@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RACK_MODELS } from '../catalog/racks';
-import { MM_PER_U, rackDims, railDepthRange } from './physical';
+import type { Rack } from './types';
+import { MM_PER_U, detachCabinetModel, dropInvalidRailOverrides, rackDims, railDepthRange } from './physical';
 
 describe('rackDims', () => {
   it('uses generic defaults without a model or overrides', () => {
@@ -47,5 +48,33 @@ describe('rackDims', () => {
       if (m.frontSetbackMm !== undefined) expect(d.frontSetbackMm).toBe(m.frontSetbackMm);
       expect(rackDims({ heightRu: m.ru, model: m.id, depthMm: 1000 }).depthMm).toBe(1000);
     }
+  });
+});
+
+describe('rail overrides', () => {
+  const rack = (r: Partial<Rack>): Rack => ({ id: 'r', name: 'R', heightRu: 42, x: 0, y: 0, rotation: 0, ...r });
+
+  it('keeps the range usable in a shallow cabinet with a deep setback', () => {
+    const range = railDepthRange(rack({ depthMm: 600, frontSetbackMm: 300 }));
+    expect(range.min).toBeLessThanOrEqual(range.max);
+  });
+
+  it('drops a rail override that a bigger setback pushes out of range', () => {
+    const r = rack({ depthMm: 1000, railDepthMm: 840, frontSetbackMm: 300 });
+    dropInvalidRailOverrides(r);
+    expect(r.railDepthMm).toBeUndefined();
+    const ok = rack({ depthMm: 1000, railDepthMm: 600, frontSetbackMm: 300 });
+    dropInvalidRailOverrides(ok);
+    expect(ok.railDepthMm).toBe(600);
+  });
+
+  it('keeps a vendor cabinet geometry when its model is dropped', () => {
+    const m = RACK_MODELS.find((x) => x.railDepth?.defaultMm && x.frontSetbackMm !== undefined)!;
+    const r = rack({ heightRu: m.ru, model: m.id });
+    const before = rackDims(r);
+    detachCabinetModel(r);
+    expect(r.model).toBeUndefined();
+    const after = rackDims(r);
+    for (const k of ['widthMm', 'depthMm', 'railDepthMm', 'frontSetbackMm'] as const) expect(after[k]).toBe(before[k]);
   });
 });
