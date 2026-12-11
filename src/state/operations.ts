@@ -5,7 +5,7 @@
 
 import { cable as cableById } from '../catalog/media';
 import { chooseBreakoutMedia, chooseMedia } from '../cabling/media';
-import { portsCompatible } from '../cabling/autocable';
+import { isBreakoutPair, portsCompatible } from '../cabling/autocable';
 import { portKey, resolveEndpoint, validateConnection } from '../cabling/validate';
 import { uid } from '../model/ids';
 import type { CategoryId, Connection, Device, Endpoint, PortDef, Project } from '../model/types';
@@ -37,10 +37,8 @@ export function applyDefaultMedia(project: Project, conn: Connection): void {
   const rb = resolveEndpoint(project, conn.b);
   if (!ra || !rb) return;
   const opts = project.autoOptions;
-  const breakoutAtB =
-    conn.b.lane !== undefined || (ra.port.cage === 'sfp' && (rb.port.cage === 'qsfp' || rb.port.cage === 'qsfpdd') && ra.port.protocol === 'eth');
-  const breakoutAtA =
-    conn.a.lane !== undefined || (rb.port.cage === 'sfp' && (ra.port.cage === 'qsfp' || ra.port.cage === 'qsfpdd') && rb.port.protocol === 'eth');
+  const breakoutAtB = conn.b.lane !== undefined || isBreakoutPair(ra.port, rb.port);
+  const breakoutAtA = conn.a.lane !== undefined || isBreakoutPair(rb.port, ra.port);
   if (breakoutAtB) {
     const m = chooseBreakoutMedia(ra.port, rb.port, opts);
     conn.a = { ...conn.a, optic: m.opticA };

@@ -40,8 +40,18 @@ function fcOptic(speed: Speed | undefined, smf: boolean): string {
   return (below[0] ?? candidates[0]!).id;
 }
 
-/** Media for a breakout: `single` is the QSFP trunk end, `multi` the SFP lane end. */
+/** Media for a breakout: `single` is the multi-lane trunk port, `multi` the port on one lane (SFP, or QSFP28 off an OSFP). */
 export function chooseBreakoutMedia(multi: PortDef, single: PortDef, opts: AutoCableOptions): MediaChoice & { multiIsA: true } {
+  if (multi.cage === 'qsfp') {
+    // 100G legs off a 400G / 800G port: DR4 / 2×DR4 single-mode optics with MPO-to-LC breakouts.
+    const is800 = single.speeds.some((s) => speedValue(s) >= 800);
+    if (single.cage === 'osfp') {
+      return is800
+        ? { opticA: 'qsfp-100g-dr', opticB: 'osfp-800g-2xdr4', cable: 'mpo12x2-8lc-os2', multiIsA: true }
+        : { opticA: 'qsfp-100g-dr', opticB: 'osfp-400g-dr4', cable: 'mpo12-4lc-os2', multiIsA: true };
+    }
+    return { opticA: 'qsfp-100g-dr', opticB: 'qsfpdd-400g-dr4', cable: 'mpo12-4lc-os2', multiIsA: true };
+  }
   const lane = speedValue(commonLaneSpeed(multi, single));
   const is10 = lane > 0 && lane <= 10;
   if (opts.dataMedia === 'dac') {
@@ -70,10 +80,13 @@ function commonLaneSpeed(multi: PortDef, single: PortDef): Speed {
 export function chooseMedia(a: PortDef, b: PortDef, opts: AutoCableOptions): MediaChoice {
   // Copper RJ45 (management) - including RJ45 into an SFP cage via 1000BASE-T SFP.
   if (a.cage === 'rj45' || b.cage === 'rj45') {
+    // 10GBASE-T when both ends run 10G (data switches), else 1000BASE-T (management).
+    const tenG = [a, b].every((p) => p.speeds.some((s) => s.toLowerCase() === '10g')) && commonSpeed(a, b) !== '1g';
+    const t = tenG ? 'sfp-10g-t' : 'sfp-1g-t';
     return {
-      opticA: a.cage === 'sfp' ? 'sfp-1g-t' : null,
-      opticB: b.cage === 'sfp' ? 'sfp-1g-t' : null,
-      cable: opts.copper,
+      opticA: a.cage === 'sfp' ? t : null,
+      opticB: b.cage === 'sfp' ? t : null,
+      cable: tenG ? 'cat6a' : opts.copper,
     };
   }
   if (a.cage === 'sas' || b.cage === 'sas') return { opticA: null, opticB: null, cable: 'sas-minisas-hd' };
@@ -95,6 +108,26 @@ export function chooseMedia(a: PortDef, b: PortDef, opts: AutoCableOptions): Med
   const v = speedValue(speed);
   const passiveEnd = isPassive(a) || isPassive(b);
   const bothPluggable = !passiveEnd;
+
+  // Ethernet OSFP (400G / 800G) to OSFP, or to a passive panel.
+  if ((a.cage === 'osfp' || isPassive(a)) && (b.cage === 'osfp' || isPassive(b)) && (a.cage === 'osfp' || b.cage === 'osfp')) {
+    const is800 = v >= 800;
+    if (bothPluggable && (opts.dataMedia === 'dac' || opts.dataMedia === 'aoc')) {
+      return { opticA: null, opticB: null, cable: is800 ? 'dac-osfp-800g' : 'dac-osfp-400g' };
+    }
+    const lcPanel = a.cage === 'lc' || b.cage === 'lc';
+    let o: string;
+    let c: string;
+    if (smf || lcPanel) {
+      [o, c] =
+        lcPanel || opts.dataMedia === 'lr-optics'
+          ? [is800 ? 'osfp-800g-2xfr4' : 'osfp-400g-fr4', is800 ? 'lc-os2-x2' : 'lc-os2']
+          : [is800 ? 'osfp-800g-2xdr4' : 'osfp-400g-dr4', is800 ? 'mpo12x2-os2' : 'mpo12-os2'];
+    } else {
+      [o, c] = [is800 ? 'osfp-800g-2xsr4' : 'osfp-400g-sr4', is800 ? 'mpo12x2-om4' : 'mpo12-om4'];
+    }
+    return { opticA: isPassive(a) ? null : o, opticB: isPassive(b) ? null : o, cable: c };
+  }
 
   // Ethernet, QSFP family on both ends (or QSFP to a passive panel).
   if ((isQsfpFamily(a) || isPassive(a)) && (isQsfpFamily(b) || isPassive(b)) && (isQsfpFamily(a) || isQsfpFamily(b))) {
@@ -121,13 +154,14 @@ export function chooseMedia(a: PortDef, b: PortDef, opts: AutoCableOptions): Med
 
   // Ethernet SFP family.
   if (bothPluggable && opts.dataMedia === 'dac' && a.cage === 'sfp' && b.cage === 'sfp') {
-    return { opticA: null, opticB: null, cable: v >= 25 ? 'dac-sfp28-25g' : 'dac-sfp-10g' };
+    return { opticA: null, opticB: null, cable: v >= 50 ? 'dac-sfp56-50g' : v >= 25 ? 'dac-sfp28-25g' : 'dac-sfp-10g' };
   }
   if (bothPluggable && opts.dataMedia === 'aoc' && v >= 25 && a.cage === 'sfp' && b.cage === 'sfp') {
     return { opticA: null, opticB: null, cable: 'aoc-sfp28-25g' };
   }
   const lr = smf;
-  const sfpOptic = v <= 1 ? 'sfp-1g-sx' : v <= 10 ? (lr ? 'sfp-10g-lr' : 'sfp-10g-sr') : lr ? 'sfp-25g-lr' : 'sfp-25g-sr';
+  const sfpOptic =
+    v <= 1 ? 'sfp-1g-sx' : v <= 10 ? (lr ? 'sfp-10g-lr' : 'sfp-10g-sr') : v <= 25 ? (lr ? 'sfp-25g-lr' : 'sfp-25g-sr') : lr ? 'sfp-50g-lr' : 'sfp-50g-sr';
   const pick = (p: PortDef): string | null => {
     if (isPassive(p)) return null;
     if (p.cage === 'sfp') return sfpOptic;

@@ -20,6 +20,7 @@
  * so re-running auto-cabling only adds or replaces the auto-generated links.
  */
 
+import { AUX_SERVICE } from '../catalog/devices';
 import { cable as cableById } from '../catalog/media';
 import { naturalCompare, uid } from '../model/ids';
 import type { AutoCableOptions, CategoryId, Connection, Device, PortDef, Project } from '../model/types';
@@ -128,13 +129,13 @@ function breakoutSig(src: PortDef, tp: PortDef, opts: AutoCableOptions): string 
 function findTargetPort(target: Device, src: PortDef, alloc: PortAllocator, purpose: 'mgmt' | 'data', opts: AutoCableOptions): Placement | undefined {
   const candidates: Placement[] = [];
   for (const tp of target.ports) {
-    // A switch's own OOB port is never a target.
-    if (target.kind === 'catalog' && tp.id === 'mgmt0') continue;
+    // A switch's own OOB port and its auxiliary ports are never targets.
+    if (target.kind === 'catalog' && (tp.id === 'mgmt0' || tp.services.includes(AUX_SERVICE))) continue;
     const tier = compatTier(src, tp, purpose);
     if (tier === undefined) continue;
     if (tier === 3) {
-      // Breakout onto a QSFP port.
-      const lanes = tp.lanes ?? 4;
+      // Breakout onto a QSFP-family port: as many lanes as the breakout cable has legs.
+      const lanes = Math.min(tp.lanes ?? 4, cableById(chooseBreakoutMedia(src, tp, opts).cable)?.breakoutLanes ?? 4);
       const lane = alloc.nextLane(target, tp, lanes, breakoutSig(src, tp, opts));
       if (lane === undefined) continue;
       // Prefer finishing an open breakout before starting a new one.
@@ -148,6 +149,25 @@ function findTargetPort(target: Device, src: PortDef, alloc: PortAllocator, purp
   return candidates[0];
 }
 
+const hasSpeed = (p: PortDef, s: string) => p.speeds.some((x) => x.toLowerCase() === s);
+
+/** An RJ45 port and an SFP port that can run 10GBASE-T together (10G SFP+ with a 10GBASE-T module). */
+function runs10gBaseT(rj45: PortDef, sfp: PortDef): boolean {
+  return rj45.protocol === 'eth' && sfp.protocol === 'eth' && hasSpeed(rj45, '10g') && hasSpeed(sfp, '10g');
+}
+
+/** Whether a link between two ports is management (RJ45 at 1G) or data. RJ45 ports that run 10G are data ports. */
+export function linkPurpose(p: PortDef, q: PortDef): 'mgmt' | 'data' {
+  if (p.cage !== 'rj45' && q.cage !== 'rj45') return 'data';
+  const [rj, other] = p.cage === 'rj45' ? [p, q] : [q, p];
+  return other.cage === 'sfp' && runs10gBaseT(rj, other) && !isMgmtPort(rj) ? 'data' : 'mgmt';
+}
+
+/** Is `multi` -> `single` a breakout (one lane of a multi-lane port)? */
+export function isBreakoutPair(multi: PortDef, single: PortDef): boolean {
+  return compatTier(multi, single, 'data') === 3;
+}
+
 /**
  * Compatibility tier of plugging `src` into `tp`:
  * 1 = natural fit, 2 = works with an adapter optic, 3 = breakout lane, undefined = no.
@@ -156,7 +176,7 @@ export function compatTier(src: PortDef, tp: PortDef, purpose: 'mgmt' | 'data'):
   if (tp.protocol === 'passive') {
     if (src.cage === 'rj45') return tp.cage === 'rj45' ? 1 : undefined;
     if (src.cage === 'sfp') return tp.cage === 'lc' ? 1 : undefined;
-    if (src.cage === 'qsfp' || src.cage === 'qsfpdd') return tp.cage === 'mpo' ? 1 : tp.cage === 'lc' ? 2 : undefined;
+    if (src.cage === 'qsfp' || src.cage === 'qsfpdd' || src.cage === 'osfp') return tp.cage === 'mpo' ? 1 : tp.cage === 'lc' ? 2 : undefined;
     return undefined;
   }
   if (src.protocol !== tp.protocol && src.protocol !== 'passive') return undefined;
@@ -164,21 +184,27 @@ export function compatTier(src: PortDef, tp: PortDef, purpose: 'mgmt' | 'data'):
   if (src.cage === 'rj45') {
     if (tp.cage === 'rj45') return 1;
     // 1000BASE-T SFP in an uplink port, only where that port runs at 1G.
-    if (tp.cage === 'sfp' && purpose === 'mgmt' && (!tp.speeds.length || tp.speeds.some((s) => s.toLowerCase() === '1g'))) return 2;
+    if (tp.cage === 'sfp' && purpose === 'mgmt' && (!tp.speeds.length || hasSpeed(tp, '1g'))) return 2;
+    // 10GBASE-T SFP+ in a 10G SFP port (10GBASE-T data switches).
+    if (tp.cage === 'sfp' && purpose === 'data' && runs10gBaseT(src, tp)) return 2;
     return undefined;
   }
   if (purpose === 'mgmt') return undefined;
   if (src.cage === 'sfp') {
     if (tp.cage === 'sfp') return overlap(src, tp) ? 1 : 2;
+    if (tp.cage === 'rj45') return runs10gBaseT(tp, src) ? 2 : undefined;
     if ((tp.cage === 'qsfp' || tp.cage === 'qsfpdd') && src.protocol === 'eth') return 3;
     return undefined;
   }
   if (src.cage === 'qsfp') {
     if (tp.cage === 'qsfp') return overlap(src, tp) ? 1 : 2;
     if (tp.cage === 'qsfpdd') return 2;
+    // OSFP takes no QSFP module: 100G links break out of a 400G / 800G OSFP port.
+    if (tp.cage === 'osfp' && src.protocol === 'eth' && hasSpeed(src, '100g')) return 3;
     return undefined;
   }
   if (src.cage === 'qsfpdd') return tp.cage === 'qsfpdd' ? 1 : undefined;
+  if (src.cage === 'osfp') return tp.cage === 'osfp' ? (overlap(src, tp) ? 1 : 2) : undefined;
   if (src.cage === 'sas') return tp.cage === 'sas' ? 1 : undefined;
   return undefined;
 }
@@ -190,11 +216,13 @@ export function portsCompatible(p: PortDef, q: PortDef): boolean {
 
 /** Why `p` and `q` cannot be cabled together, or undefined when they can. */
 export function incompatibilityReason(p: PortDef, q: PortDef): string | undefined {
-  const purpose = p.cage === 'rj45' || q.cage === 'rj45' ? 'mgmt' : 'data';
+  const purpose = linkPurpose(p, q);
   if ((compatTier(p, q, purpose) ?? compatTier(q, p, purpose)) !== undefined) return undefined;
+  if (p.cage === 'rj45' && q.cage === 'rj45') return undefined;
   const proto = (x: PortDef) => (x.protocol === 'fc' ? 'Fibre Channel' : x.protocol === 'passive' ? 'patch' : x.cage === 'rj45' ? 'RJ45' : 'Ethernet');
   if (p.protocol !== q.protocol && p.protocol !== 'passive' && q.protocol !== 'passive') return `${proto(p)} and ${proto(q)} ports can't be cabled together.`;
-  if (p.cage === 'rj45' || q.cage === 'rj45') return 'An RJ45 port only connects to RJ45, or to a 1G-capable SFP port.';
+  if (p.cage === 'rj45' || q.cage === 'rj45') return 'An RJ45 port only connects to RJ45, or to an SFP port at a speed both support (1G or 10GBASE-T).';
+  if (p.cage === 'osfp' || q.cage === 'osfp') return 'An OSFP port connects to OSFP, or breaks out to 100G QSFP28 ports.';
   return `A ${p.cage.toUpperCase()} port can't connect to a ${q.cage.toUpperCase()} port.`;
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 type IconName =
   | 'undo'
@@ -241,14 +242,16 @@ export function Modal({ title, children, actions, onClose }: { title: string; ch
     document.addEventListener('keydown', k);
     return () => document.removeEventListener('keydown', k);
   }, [onClose]);
-  return (
+  // Portal to <body> so a dialog opened from the dark top bar doesn't inherit its styles.
+  return createPortal(
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby={id}>
         <header id={id}>{title}</header>
         <div className="modal-body">{children}</div>
         <footer>{actions}</footer>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

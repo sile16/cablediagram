@@ -47,7 +47,9 @@ test('patch panel replaces FC switches', async ({ page }) => {
 
 test('Ethernet array onto QSFP-only switches uses breakouts', async ({ page }) => {
   await page.getByRole('radiogroup', { name: 'Host protocol' }).getByRole('radio', { name: 'Ethernet' }).click();
-  await page.getByLabel('Data switch model').selectOption('eth-32x100g');
+  await page.getByLabel('Data switch model', { exact: true }).selectOption('32-port QSFP');
+  await expect(page.getByLabel('Data switch model option')).toHaveValue('eth-32x100g');
+  await expect(page.getByText('e.g. Arista 7050CX3-32S')).toBeVisible();
   await buildRack(page);
   await page.getByTestId('main-tab-portmap').click();
   await expect(page.getByTestId('portmap').locator('tbody')).toContainText('lane 4');
@@ -149,8 +151,12 @@ test('share link opens a copy of the rack', async ({ page, context }) => {
   await buildRack(page);
   const n = await cableCount(page);
   await page.getByTestId('share').click();
+  await expect(page.getByTestId('share-size')).toContainText('KB');
+  await page.getByTestId('share-copy').click();
+  await expect(page.getByTestId('share-copy')).toHaveText('Copied');
   const url = await page.evaluate(() => navigator.clipboard.readText());
-  expect(url).toContain('#p=');
+  expect(url).toContain('#s=2z.');
+  expect(url).toBe(await page.getByTestId('share-link').inputValue());
 
   const other = await context.newPage();
   const { mockPureApi } = await import('./fixtures');
@@ -180,4 +186,42 @@ test('connect tool refuses incompatible ports', async ({ page }) => {
   // A compatible pair still connects.
   await click('::Gi1/0/21');
   await expect(page.locator('[data-conn-id]')).toHaveCount(before + 1);
+});
+
+test('switch families offer speed / cage options, and patch panels come in sizes', async ({ page }) => {
+  await page.getByRole('radiogroup', { name: 'Storage source' }).getByRole('radio', { name: 'FlashBlade' }).click();
+  await page.getByText('External fabric modules').click();
+  await page.getByLabel('Data switch model', { exact: true }).selectOption('32-port QSFP');
+  await page.getByLabel('Data switch model option').selectOption('eth-32x800g-osfp');
+  await expect(page.getByText('e.g. Arista 7060X6-32PE')).toBeVisible();
+  await buildRack(page);
+  await page.getByTestId('main-tab-portmap').click();
+  await expect(page.getByTestId('portmap').locator('tbody')).toContainText('lane 8');
+  await page.getByTestId('main-tab-issues').click();
+  await expect(page.getByTestId('issues')).not.toContainText('Error');
+});
+
+test('3D model shows the rack with estimated cable lengths, and lengths flow into the BOM and inspector', async ({ page }) => {
+  await buildRack(page);
+  const cables = await cableCount(page);
+  await page.getByTestId('main-tab-3d').click();
+  await expect(page.getByTestId('rack3d-canvas')).toBeVisible({ timeout: 30_000 });
+  const summary = page.getByTestId('rack3d-summary');
+  await expect(summary).toContainText(`${cables} cables`);
+  await expect(summary).toContainText('600 × 1200 mm');
+
+  // A wider rack routes through wider cable managers.
+  await page.getByLabel('Rack size').selectOption('800x1200');
+  await expect(summary).toContainText('800 × 1200 mm');
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: '3D model (.glb)' }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.glb$/);
+
+  await page.getByTestId('main-tab-bom').click();
+  await expect(page.locator('body')).toContainText(/LC-LC duplex OM4, \d+ m/);
+
+  await page.getByTestId('main-tab-portmap').click();
+  await page.getByTestId('portmap').locator('tbody tr').first().click();
+  await expect(page.getByTestId('length-estimate')).toContainText('Estimated run');
 });

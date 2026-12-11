@@ -2,6 +2,8 @@ import { CATEGORIES, category } from '../catalog/categories';
 import { catalogModel } from '../catalog/devices';
 import { cable as cableById, optic as opticById } from '../catalog/media';
 import { portDisplayName, resolveEndpoint } from '../cabling/validate';
+import { formatLength } from '../cabling/lengths';
+import { cableLengths } from '../layout3d/model3d';
 import { naturalCompare } from '../model/ids';
 import type { Connection, PortDef, Project } from '../model/types';
 
@@ -45,7 +47,7 @@ export interface PortMapRow {
 }
 
 export function portTypeLabel(p: PortDef): string {
-  const cage = { rj45: 'RJ45', sfp: 'SFP', qsfp: 'QSFP', qsfpdd: 'QSFP-DD', lc: 'LC panel', mpo: 'MPO panel', sas: 'SAS' }[p.cage];
+  const cage = { rj45: 'RJ45', sfp: 'SFP', qsfp: 'QSFP', qsfpdd: 'QSFP-DD', osfp: 'OSFP', lc: 'LC panel', mpo: 'MPO panel', sas: 'SAS' }[p.cage];
   const proto = p.protocol === 'fc' ? 'FC ' : '';
   const speeds = p.speeds.length ? ` ${p.speeds.map((s) => s.toUpperCase()).join('/')}` : '';
   return `${proto}${cage}${speeds}`;
@@ -56,6 +58,7 @@ const CAT_ORDER = new Map(CATEGORIES.map((c, i) => [c.id, i]));
 /** Deterministic cable IDs (C001...) ordered by category, A device, A port. User labels override. */
 export function buildPortMap(project: Project): PortMapRow[] {
   const rows: (PortMapRow & { sortA: string; sortCat: number })[] = [];
+  const lengths = cableLengths(project);
   for (const c of project.connections) {
     const ra = resolveEndpoint(project, c.a);
     const rb = resolveEndpoint(project, c.b);
@@ -78,7 +81,7 @@ export function buildPortMap(project: Project): PortMapRow[] {
       bOptic: opticById(c.b.optic)?.label ?? '',
       lane: lane !== undefined ? `${c.b.lane !== undefined ? 'B' : 'A'} lane ${lane}` : '',
       cable: cableById(c.cable)?.label ?? c.cable,
-      lengthM: c.lengthM !== undefined ? String(c.lengthM) : '',
+      lengthM: String(lengths.get(c.id)?.lengthM ?? c.lengthM ?? ''),
       notes: c.notes ?? '',
       sortA: `${ra?.device.name ?? ''}\u0000${ra?.port.name ?? ''}`,
       sortCat: CAT_ORDER.get(c.category) ?? 99,
@@ -152,8 +155,9 @@ export function buildBom(project: Project): BomLine[] {
 
   // Optics: one per port, even when several breakout legs share a trunk port.
   const opticPorts = new Map<string, Set<string>>();
-  // Cables: breakout cables are one physical cable per trunk port.
-  const cablePieces = new Map<string, Set<string>>();
+  // Cables: breakout cables are one physical cable per trunk port. Grouped by type and length.
+  const cablePieces = new Map<string, Map<string, number>>();
+  const lengths = cableLengths(project);
   for (const c of project.connections) {
     for (const end of ['a', 'b'] as const) {
       const ep = c[end];
@@ -165,22 +169,28 @@ export function buildBom(project: Project): BomLine[] {
     const cb = cableById(c.cable);
     const trunk = c.a.lane !== undefined ? c.a : c.b.lane !== undefined ? c.b : undefined;
     const pieceKey = cb?.breakoutLanes && trunk ? `trunk:${trunk.deviceId}::${trunk.portId}` : c.id;
-    const set = cablePieces.get(c.cable) ?? new Set<string>();
-    set.add(pieceKey);
-    cablePieces.set(c.cable, set);
+    const pieces = cablePieces.get(c.cable) ?? new Map<string, number>();
+    // A breakout is as long as its longest leg.
+    const len = lengths.get(c.id)?.lengthM ?? c.lengthM ?? 0;
+    pieces.set(pieceKey, Math.max(pieces.get(pieceKey) ?? 0, len));
+    cablePieces.set(c.cable, pieces);
   }
   for (const [id, set] of [...opticPorts].sort((a, b) => naturalCompare(a[0], b[0]))) {
     const o = opticById(id);
     lines.push({ kind: 'Optic', item: o?.label ?? id, detail: o ? `${o.connector}, ${o.media}, ${o.reach}` : '', qty: set.size });
   }
-  for (const [id, set] of [...cablePieces].sort((a, b) => naturalCompare(a[0], b[0]))) {
+  for (const [id, pieces] of [...cablePieces].sort((a, b) => naturalCompare(a[0], b[0]))) {
     const cb = cableById(id);
-    lines.push({
-      kind: 'Cable',
-      item: cb?.label ?? id,
-      detail: cb?.breakoutLanes ? `${cb.breakoutLanes}-way breakout` : cb ? (CABLE_KIND_NAME[cb.kind] ?? cb.kind) : '',
-      qty: set.size,
-    });
+    const byLength = new Map<number, number>();
+    for (const len of pieces.values()) byLength.set(len, (byLength.get(len) ?? 0) + 1);
+    for (const [len, qty] of [...byLength].sort((a, b) => a[0] - b[0])) {
+      lines.push({
+        kind: 'Cable',
+        item: len > 0 ? `${cb?.label ?? id}, ${formatLength(len)}` : (cb?.label ?? id),
+        detail: cb?.breakoutLanes ? `${cb.breakoutLanes}-way breakout` : cb ? (CABLE_KIND_NAME[cb.kind] ?? cb.kind) : '',
+        qty,
+      });
+    }
   }
   return lines;
 }

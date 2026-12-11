@@ -14,7 +14,9 @@ import {
   type Cable,
   type Optic,
 } from '../catalog/media';
+import { cableLengths } from '../layout3d/model3d';
 import type { Connection, Device, Endpoint, PortDef, Project } from '../model/types';
+import { formatLength } from './lengths';
 
 export type Severity = 'error' | 'warning';
 
@@ -230,6 +232,19 @@ export function validateProject(project: Project): Issue[] {
     if (new Set(users.map((u) => u.conn[u.end].optic ?? '')).size > 1) {
       issues.push({ severity: 'error', message: `${name}: breakout legs specify different optics for the same port.`, deviceId, portId });
     }
+  }
+
+  // Cable lengths (estimated from the 3D routing).
+  for (const [connId, r] of cableLengths(project)) {
+    if (!r.tooLong) continue;
+    const c = cableById(project.connections.find((x) => x.id === connId)?.cable);
+    issues.push({
+      severity: 'warning',
+      connectionId: connId,
+      message: r.override
+        ? `Cable length ${formatLength(r.lengthM)} is shorter than the estimated run of ${r.neededM.toFixed(1)} m.`
+        : `${c?.label ?? 'Cable'} needs about ${r.neededM.toFixed(1)} m, longer than the longest standard ${formatLength(r.lengthM)}; use optics or AOC instead.`,
+    });
   }
 
   // Rack placement.

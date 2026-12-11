@@ -9,7 +9,7 @@ import { pruneDanglingConnections } from './operations';
 export type Selection = { type: 'device'; id: string } | { type: 'connection'; id: string } | { type: 'port'; deviceId: string; portId: string } | null;
 
 export type Tool = 'select' | 'connect';
-export type MainView = 'diagram' | 'portmap' | 'bom' | 'issues';
+export type MainView = 'diagram' | '3d' | 'portmap' | 'bom' | 'issues';
 
 export interface Toast {
   id: number;
@@ -43,6 +43,8 @@ interface State {
   toasts: Toast[];
   busy: string | null;
   fitRequest: number;
+  /** View-only share link: edits are refused and autosave is off (see state/session.ts). */
+  readOnly: boolean;
 
   /** Apply a change with undo history. `coalesceKey` merges rapid edits (typing, dragging). */
   commit: (mutate: (draft: Project) => void, coalesceKey?: string) => void;
@@ -62,6 +64,7 @@ interface State {
   setConnectFrom: (p: { deviceId: string; portId: string } | null) => void;
   setMainView: (v: MainView) => void;
   requestFit: () => void;
+  setReadOnly: (readOnly: boolean) => void;
 
   toast: (kind: Toast['kind'], message: string) => void;
   dismissToast: (id: number) => void;
@@ -93,9 +96,11 @@ export const useStore = create<State>()((set, get) => ({
   toasts: [],
   busy: null,
   fitRequest: 0,
+  readOnly: false,
 
   commit: (mutate, coalesceKey) => {
-    const { project, past, lastCommit } = get();
+    const { project, past, lastCommit, readOnly } = get();
+    if (readOnly) return;
     const draft = structuredClone(project);
     mutate(draft);
     const now = Date.now();
@@ -117,6 +122,7 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   replaceProject: (p) => {
+    if (get().readOnly) return;
     get().commit((d) => {
       Object.assign(d, structuredClone(p));
     });
@@ -126,14 +132,16 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   undo: () => {
-    const { past, project, future } = get();
+    const { past, project, future, readOnly } = get();
+    if (readOnly) return;
     const prev = past[past.length - 1];
     if (!prev) return;
     set({ project: { ...prev, view: project.view }, past: past.slice(0, -1), future: [project, ...future], lastCommit: undefined });
   },
 
   redo: () => {
-    const { past, project, future } = get();
+    const { past, project, future, readOnly } = get();
+    if (readOnly) return;
     const next = future[0];
     if (!next) return;
     set({ project: { ...next, view: project.view }, past: [...past, project], future: future.slice(1), lastCommit: undefined });
@@ -142,10 +150,11 @@ export const useStore = create<State>()((set, get) => ({
   select: (selection) => set({ selection }),
   setHoveredConn: (hoveredConn) => set({ hoveredConn }),
   setHoveredPort: (hoveredPort) => set({ hoveredPort }),
-  setTool: (tool) => set({ tool, connectFrom: null }),
+  setTool: (tool) => set((s) => ({ tool: s.readOnly ? 'select' : tool, connectFrom: null })),
   setConnectFrom: (connectFrom) => set({ connectFrom }),
   setMainView: (mainView) => set({ mainView }),
   requestFit: () => set((s) => ({ fitRequest: s.fitRequest + 1 })),
+  setReadOnly: (readOnly) => set(readOnly ? { readOnly, tool: 'select', connectFrom: null, past: [], future: [] } : { readOnly }),
 
   toast: (kind, message) => {
     const id = ++toastSeq;
@@ -207,7 +216,8 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   runAutoCable: (opts) => {
-    const { project } = get();
+    const { project, readOnly } = get();
+    if (readOnly) return;
     const options = opts ?? project.autoOptions;
     const before = project.connections.filter((c) => c.auto).length;
     const result = autoCable(project, options);

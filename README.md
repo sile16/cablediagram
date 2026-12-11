@@ -19,13 +19,15 @@ Build a cabled diagram of a data-center rack in a few clicks. Pure Storage Flash
   - Square, rounded, curvy or straight routing.
   - Show or hide each cable type.
   - Hovering over a cable highlights it.
-- **Issues**: optic/cage/cable mismatches, speed and protocol conflicts, double-booked ports, breakout inconsistencies, rack overlaps.
+- **Switch catalog**: generic port layouts covering Arista and Cisco switches shipped since 2022 (1G management, 10GBASE-T, 25G/100G leaf, 100G/400G/800G QSFP28, QSFP-DD and OSFP spine), Cisco MDS / Brocade FC, and LC, MPO and RJ45 patch panels. Pick a layout, then its speed or size; example vendor models are shown.
+- **3D model**: generate a 3D view of the finished rack in a chosen cabinet size (600/750/800 mm wide, 1000/1200 mm deep), with cables routed through the side cable managers. Every cable gets an estimated length, rounded up to a standard length, which flows into the port map and bill of materials. Export a PNG or a .glb 3D model.
+- **Issues**: optic/cage/cable mismatches, speed and protocol conflicts, double-booked ports, breakout inconsistencies, rack overlaps, cables too long for their type.
 - **Export**:
   - Port map (CSV or print/PDF) using your device names.
   - Bill of materials.
   - PNG or SVG of the diagram.
   - Project file.
-  - Share link.
+  - Share link: the whole rack is compressed into the link (nothing is uploaded), as an editable copy or view only.
 
 Everything runs in the browser. Projects autosave locally, and nothing is uploaded except requests to purerackdiagram.
 

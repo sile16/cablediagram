@@ -160,6 +160,16 @@ textarea {
   outline: none;
 }
 
+.project-name.readonly {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-name.readonly:hover {
+  border-color: transparent;
+}
+
 .topbar .spacer {
   flex: 1;
 }
@@ -420,10 +430,28 @@ textarea {
   font-weight: 550;
 }
 
-.field .hint {
+.field .hint,
+.section > .hint,
+.modal-body > .hint,
+.hint.model-examples {
   font-size: 11px;
   color: var(--faint);
   line-height: 1.35;
+}
+
+.hint.model-examples {
+  margin: -4px 0 10px;
+}
+
+.hint.length-hint {
+  font-size: 11px;
+  color: var(--faint);
+  margin: -4px 0 10px;
+}
+
+.warn-text {
+  color: #b45309;
+  font-weight: 600;
 }
 
 .row {
@@ -668,6 +696,82 @@ textarea.input {
   min-height: 0;
   position: relative;
   overflow: hidden;
+}
+
+/* ---------- View-only share links ---------- */
+.view-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid #fbd3bf;
+  color: var(--text);
+  font-size: 13px;
+  flex: none;
+}
+
+.view-banner > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.view-banner .btn {
+  flex: none;
+}
+
+/* The inspector in view-only mode: controls disabled, action buttons hidden. */
+.readonly-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.readonly-fieldset button:not([role='radio']) {
+  display: none;
+}
+
+/* ---------- Share dialog ---------- */
+.share-dialog .share-explain {
+  margin: 0 0 12px;
+  line-height: 1.45;
+}
+
+.share-link-row {
+  display: flex;
+  gap: 8px;
+}
+
+.share-link-row .input {
+  flex: 1;
+  font-size: 12px;
+}
+
+.share-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+
+.share-copy-fallback {
+  color: var(--warn);
+}
+
+.share-pending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+}
+
+.share-dialog .share-privacy {
+  margin: 12px 0 0;
 }
 
 /* ---------- Diagram ---------- */
@@ -1252,6 +1356,7 @@ table.grid td.wrap {
 
 .modal {
   background: #fff;
+  color: var(--text);
   border-radius: 12px;
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 64px);
@@ -1300,6 +1405,7 @@ table.grid td.wrap {
   .right,
   .main-tabs,
   .table-toolbar,
+  .view-banner,
   .toasts {
     display: none !important;
   }
@@ -1335,4 +1441,150 @@ table.grid td.wrap {
   .topbar .tb-label {
     display: none;
   }
+}
+
+/* ---- 3D model */
+.rack3d {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.rack3d-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.rack3d-canvas canvas {
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+.rack3d-toolbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.rack3d-toolbar > * {
+  pointer-events: auto;
+}
+
+.rack3d-toolbar .seg {
+  width: auto;
+  box-shadow: var(--shadow);
+}
+
+.rack3d-toolbar .spacer {
+  flex: 1;
+}
+
+.check.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 12px;
+  box-shadow: var(--shadow);
+  margin: 0;
+}
+
+.rack3d-summary {
+  position: absolute;
+  right: 12px;
+  top: 56px;
+  width: 230px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  box-shadow: var(--shadow);
+  font-size: 12px;
+}
+
+.rack3d-summary .title {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.rack3d-summary .big {
+  font-weight: 650;
+  font-size: 14px;
+  margin: 2px 0 6px;
+}
+
+.rack3d-summary .kv-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 1px 0;
+}
+
+.rack3d-summary dt {
+  color: var(--muted);
+}
+
+.rack3d-summary dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.rack3d-summary .hint {
+  font-size: 10.5px;
+  color: var(--faint);
+  margin-top: 6px;
+}
+
+.rack3d-tooltip {
+  position: absolute;
+  max-width: 340px;
+  background: #1d2530;
+  color: #fff;
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  z-index: 5;
+}
+
+.rack3d-tooltip .t-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+}
+
+.rack3d-tooltip .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.rack3d-tooltip .muted {
+  color: #b8c0cc;
+}
+
+.rack3d-loading,
+.rack3d-unsupported {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  text-align: center;
+  padding: 24px;
 }

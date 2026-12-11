@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { downloadText, FILE_EXTENSION, safeFilename, serializeProject } from './state/persistence';
+import { makeEditableCopy } from './state/session';
 import { store, useStore, type MainView } from './state/store';
 import { Icon, Spinner } from './ui/common';
 import { DevicesPanel } from './ui/DevicesPanel';
@@ -13,6 +14,9 @@ import { TopBar } from './ui/TopBar';
 
 type LeftTab = 'build' | 'devices' | 'layers';
 
+// three.js is only downloaded when the 3D tab is opened.
+const Rack3DView = lazy(() => import('./ui/three/Rack3DView'));
+
 export default function App() {
   const svgRef = useRef<SVGSVGElement>(null);
   const mainView = useStore((s) => s.mainView);
@@ -20,9 +24,17 @@ export default function App() {
   const connectFrom = useStore((s) => s.connectFrom);
   const tool = useStore((s) => s.tool);
   const busy = useStore((s) => s.busy);
+  const readOnly = useStore((s) => s.readOnly);
   const toasts = useStore((s) => s.toasts);
   const issues = useIssues();
-  const [leftTab, setLeftTab] = useState<LeftTab>(() => (store.getState().project.devices.length ? 'devices' : 'build'));
+  const [chosenLeftTab, setLeftTab] = useState<LeftTab>(() => (store.getState().project.devices.length ? 'devices' : 'build'));
+  // Quick build edits the rack, so a view-only link shows the device list instead.
+  const leftTab: LeftTab = readOnly && chosenLeftTab === 'build' ? 'devices' : chosenLeftTab;
+  const leftTabs: [LeftTab, string][] = [
+    ['build', 'Quick build'],
+    ['devices', 'Devices'],
+    ['layers', 'Layers'],
+  ];
   const [leftOpen, setLeftOpen] = useState(true);
   const selection = useStore((s) => s.selection);
   // The inspector stays hidden only until something new is selected.
@@ -39,6 +51,7 @@ export default function App() {
   const errors = issues.filter((i) => i.severity === 'error').length;
   const tabs: { id: MainView; label: string; badge?: React.ReactNode }[] = [
     { id: 'diagram', label: 'Rack diagram' },
+    { id: '3d', label: '3D model' },
     { id: 'portmap', label: 'Port map' },
     { id: 'bom', label: 'Bill of materials' },
     {
@@ -54,25 +67,21 @@ export default function App() {
 
       <aside className="left" aria-label="Build and devices">
         <div className="tabs" role="tablist">
-          {(
-            [
-              ['build', 'Quick build'],
-              ['devices', 'Devices'],
-              ['layers', 'Layers'],
-            ] as [LeftTab, string][]
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={leftTab === id}
-              className={`tab${leftTab === id ? ' active' : ''}`}
-              onClick={() => setLeftTab(id)}
-              data-testid={`left-tab-${id}`}
-            >
-              {label}
-            </button>
-          ))}
+          {leftTabs
+            .filter(([id]) => !readOnly || id !== 'build')
+            .map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={leftTab === id}
+                className={`tab${leftTab === id ? ' active' : ''}`}
+                onClick={() => setLeftTab(id)}
+                data-testid={`left-tab-${id}`}
+              >
+                {label}
+              </button>
+            ))}
         </div>
         {leftTab === 'build' && <QuickBuild />}
         {leftTab === 'devices' && <DevicesPanel />}
@@ -80,6 +89,18 @@ export default function App() {
       </aside>
 
       <main className="main">
+        {readOnly && (
+          <div className="view-banner" role="status" data-testid="view-banner">
+            <Icon name="eye" size={16} />
+            <span>
+              <strong>Viewing a shared rack — read only.</strong>{' '}
+              <span className="muted">Changes can’t be made here, and your own saved rack is untouched.</span>
+            </span>
+            <button type="button" className="btn small primary" onClick={makeEditableCopy} data-testid="make-editable-copy">
+              Make an editable copy
+            </button>
+          </div>
+        )}
         <div className="main-tabs" role="tablist">
           <button
             type="button"
@@ -130,7 +151,7 @@ export default function App() {
                   </button>
                 </div>
               )}
-              {!hasDevices && (
+              {!hasDevices && !readOnly && (
                 <div className="empty-state">
                   <div className="empty-card">
                     <Icon name="rack" size={36} color="#fe5000" />
@@ -159,6 +180,23 @@ export default function App() {
               )}
             </>
           )}
+          {mainView === '3d' &&
+            (hasDevices ? (
+              <Suspense
+                fallback={
+                  <div className="rack3d-loading">
+                    <Spinner /> Generating 3D model…
+                  </div>
+                }
+              >
+                <Rack3DView />
+              </Suspense>
+            ) : (
+              <div className="rack3d-unsupported">
+                <Icon name="rack" size={32} />
+                <p>Build or add devices first; the 3D model is generated from the finished rack.</p>
+              </div>
+            ))}
           {mainView === 'portmap' && <PortMapView />}
           {mainView === 'bom' && <BomView />}
           {mainView === 'issues' && <IssuesView />}
@@ -169,7 +207,14 @@ export default function App() {
         <div className="tabs">
           <span className="tab active">Inspector</span>
         </div>
-        <Inspector />
+        {readOnly ? (
+          // A disabled fieldset turns every control in the inspector read-only while keeping the details visible.
+          <fieldset disabled className="readonly-fieldset" aria-label="Details (read only)">
+            <Inspector />
+          </fieldset>
+        ) : (
+          <Inspector />
+        )}
       </aside>
 
       <div className="toasts" aria-live="polite">
@@ -207,6 +252,8 @@ function useKeyboardShortcuts() {
       }
       if (typing) return;
       if (document.querySelector('.modal-back')) return;
+      // View-only links: navigation shortcuts only.
+      if (s.readOnly && (mod || ['Delete', 'Backspace', 'v', 'V', 'c', 'C'].includes(e.key))) return;
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) s.redo();

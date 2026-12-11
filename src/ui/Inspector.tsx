@@ -1,7 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CATEGORIES, category } from '../catalog/categories';
-import { catalogModel, modelsForRole } from '../catalog/devices';
+import { catalogModel } from '../catalog/devices';
 import { CABLES, OPTICS, cable as cableById, formFactorFits, isPluggableCage } from '../catalog/media';
+import { isBreakoutPair } from '../cabling/autocable';
+import { formatLength } from '../cabling/lengths';
+import { cableLengths } from '../layout3d/model3d';
+import { RACK_SIZE_PRESETS, DEFAULT_CABLE_SLACK_M, defaultDepthMm, deviceMount, rackDims } from '../model/physical';
 import { portDisplayName, resolveEndpoint, validateConnection } from '../cabling/validate';
 import { buildPortMap, portTypeLabel } from '../export/portmap';
 import { changeCatalogModel } from '../model/factory';
@@ -15,6 +19,7 @@ import { store, useStore } from '../state/store';
 import { Check, Field, Icon, Select, Seg, TextInput, type Option } from './common';
 import { ROLE_LABEL, useIssues } from './hooks';
 import { DATA_MEDIA_OPTIONS } from './routingOptions';
+import { ModelPicker } from './ModelPicker';
 
 export function Inspector() {
   const selection = useStore((s) => s.selection);
@@ -95,6 +100,7 @@ function ProjectInspector() {
           />
         </Field>
       </div>
+      <RackSizeFields project={project} />
       <Field label="Notes" htmlFor="pi-notes">
         <textarea
           id="pi-notes"
@@ -281,31 +287,29 @@ function DeviceInspector({ device, project }: { device: Device; project: Project
       </div>
       {m && (
         <>
-          <Field label="Model" hint={m.description}>
-            <Select
-              ariaLabel="Model"
-              value={device.model}
-              onChange={(modelId) => {
-                const nm = catalogModel(modelId)!;
-                if (nm.heightRu !== device.heightRu && !isRangeFree(project.devices, device.ru, nm.heightRu, project.rack.heightRu, device.id)) {
-                  s.toast('error', `${nm.label} needs ${nm.heightRu}U; free the space above ${device.name} first.`);
-                  return;
+          <ModelPicker
+            role={device.role === 'array' ? 'other' : device.role}
+            ariaLabel="Model"
+            value={device.model}
+            onChange={(modelId) => {
+              const nm = catalogModel(modelId)!;
+              if (nm.heightRu !== device.heightRu && !isRangeFree(project.devices, device.ru, nm.heightRu, project.rack.heightRu, device.id)) {
+                s.toast('error', `${nm.label} needs ${nm.heightRu}U; free the space above ${device.name} first.`);
+                return;
+              }
+              let removed = 0;
+              s.commit((p) => {
+                const i = p.devices.findIndex((d) => d.id === device.id);
+                p.devices[i] = { ...changeCatalogModel(p.devices[i]!, modelId), portLabels: p.devices[i]!.portLabels };
+                removed = pruneDanglingConnections(p);
+                for (const c of p.connections) {
+                  if ((c.a.deviceId === device.id || c.b.deviceId === device.id) && validateConnection(p, c).some((f) => f.severity === 'error'))
+                    applyDefaultMedia(p, c);
                 }
-                let removed = 0;
-                s.commit((p) => {
-                  const i = p.devices.findIndex((d) => d.id === device.id);
-                  p.devices[i] = { ...changeCatalogModel(p.devices[i]!, modelId), portLabels: p.devices[i]!.portLabels };
-                  removed = pruneDanglingConnections(p);
-                  for (const c of p.connections) {
-                    if ((c.a.deviceId === device.id || c.b.deviceId === device.id) && validateConnection(p, c).some((f) => f.severity === 'error'))
-                      applyDefaultMedia(p, c);
-                  }
-                });
-                s.toast('info', `Changed to ${nm.label}.${removed ? ` ${removed} cable(s) to ports that no longer exist were removed.` : ''}`);
-              }}
-              options={[...new Set([...modelsForRole(device.role === 'array' ? 'other' : device.role), m])].map((x) => ({ value: x.id, label: x.label }))}
-            />
-          </Field>
+              });
+              s.toast('info', `Changed to ${nm.label}.${removed ? ` ${removed} cable(s) to ports that no longer exist were removed.` : ''}`);
+            }}
+          />
           <Field label="Ports face" hint="Which side of the rack the ports are on. Cables to the other face show as pass-throughs.">
             <Seg
               ariaLabel="Ports face"
@@ -319,6 +323,34 @@ function DeviceInspector({ device, project }: { device: Device; project: Project
           </Field>
         </>
       )}
+      <div className="row">
+        <Field label="Depth (mm)" hint={device.depthMm ? undefined : 'Typical depth; set your model’s for exact cable lengths.'}>
+          <TextInput
+            ariaLabel="Depth in millimetres"
+            placeholder={String(defaultDepthMm(device))}
+            value={device.depthMm ? String(device.depthMm) : ''}
+            validate={(v) => v === '' || (/^\d+$/.test(v) && Number(v) >= 50 && Number(v) <= 1300)}
+            onCommit={(v) =>
+              s.commit((p) => {
+                const d = p.devices.find((x) => x.id === device.id)!;
+                if (v === '') delete d.depthMm;
+                else d.depthMm = Number(v);
+              })
+            }
+          />
+        </Field>
+        <Field label="Mounted on">
+          <Seg
+            ariaLabel="Mounting rails"
+            value={deviceMount(device)}
+            onChange={(mount) => s.commit((p) => void (p.devices.find((d) => d.id === device.id)!.mount = mount))}
+            options={[
+              { value: 'front', label: 'Front rails' },
+              { value: 'rear', label: 'Rear rails' },
+            ]}
+          />
+        </Field>
+      </div>
       {device.pure && (
         <div className="section">
           <h3>purerackdiagram</h3>
@@ -642,6 +674,7 @@ function EndEditor({ conn, end, project }: { conn: Connection; end: 'a' | 'b'; p
 }
 
 function ConnectionInspector({ conn, project }: { conn: Connection; project: Project }) {
+  const est = useMemo(() => cableLengths(project).get(conn.id), [project, conn.id]);
   const s = store.getState();
   const c = category(conn.category);
   const findings = validateConnection(project, conn);
@@ -681,7 +714,8 @@ function ConnectionInspector({ conn, project }: { conn: Connection; project: Pro
                 if (nb?.breakoutLanes && x.a.lane === undefined && x.b.lane === undefined) {
                   // Put the lane on the QSFP-family end.
                   const rb = resolveEndpoint(p, x.b);
-                  const end = rb && (rb.port.cage === 'qsfp' || rb.port.cage === 'qsfpdd') ? 'b' : 'a';
+                  const ra = resolveEndpoint(p, x.a);
+                  const end = ra && rb && isBreakoutPair(ra.port, rb.port) ? 'b' : 'a';
                   x[end] = { ...x[end], lane: 1 };
                 }
                 if (!nb?.breakoutLanes) {
@@ -739,6 +773,7 @@ function ConnectionInspector({ conn, project }: { conn: Connection; project: Pro
         <Field label="Length (m)">
           <TextInput
             ariaLabel="Length in meters"
+            placeholder={est ? `Auto ${est.lengthM}` : 'Auto'}
             value={conn.lengthM !== undefined ? String(conn.lengthM) : ''}
             validate={(v) => v === '' || (/^\d+(\.\d+)?$/.test(v) && Number(v) <= 10000)}
             onCommit={(v) =>
@@ -750,6 +785,13 @@ function ConnectionInspector({ conn, project }: { conn: Connection; project: Pro
           />
         </Field>
       </div>
+      {est && (
+        <div className="hint length-hint" data-testid="length-estimate">
+          Estimated run {est.neededM.toFixed(1)} m ({(est.routedMm / 1000).toFixed(1)} m routed + {(est.neededM - est.routedMm / 1000).toFixed(1)} m slack) →{' '}
+          {est.override ? `using your ${formatLength(est.lengthM)}` : `order ${formatLength(est.lengthM)}`}
+          {est.tooLong && <span className="warn-text"> · too short</span>}
+        </div>
+      )}
       <Field label="Notes">
         <TextInput
           ariaLabel="Notes"
@@ -800,5 +842,39 @@ function ConnectionInspector({ conn, project }: { conn: Connection; project: Pro
         <Icon name="trash" size={14} /> Delete cable
       </button>
     </>
+  );
+}
+
+function RackSizeFields({ project }: { project: Project }) {
+  const commit = useStore((s) => s.commit);
+  const dims = rackDims(project.rack);
+  const value = `${dims.widthMm}x${dims.depthMm}`;
+  const options = RACK_SIZE_PRESETS.map((r) => ({ value: `${r.widthMm}x${r.depthMm}`, label: r.label }));
+  if (!options.some((o) => o.value === value)) options.push({ value, label: `${dims.widthMm} × ${dims.depthMm} mm` });
+  return (
+    <div className="row">
+      <Field label="Rack size (W × D)">
+        <Select
+          ariaLabel="Rack size"
+          value={value}
+          onChange={(v) => {
+            const [w, d] = v.split('x').map(Number) as [number, number];
+            commit((p) => {
+              p.rack.widthMm = w;
+              p.rack.depthMm = d;
+            });
+          }}
+          options={options}
+        />
+      </Field>
+      <Field label="Cable slack">
+        <Select
+          ariaLabel="Cable slack"
+          value={project.rack.cableSlackM ?? DEFAULT_CABLE_SLACK_M}
+          onChange={(v) => commit((p) => void (p.rack.cableSlackM = v))}
+          options={[0, 0.3, 0.5, 1].map((n) => ({ value: n, label: `+${n} m` }))}
+        />
+      </Field>
+    </div>
   );
 }

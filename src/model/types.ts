@@ -19,6 +19,7 @@ export type PortCage =
   | 'sfp' // SFP / SFP+ / SFP28 / SFP56 / FC SFP
   | 'qsfp' // QSFP+ / QSFP28 / QSFP56
   | 'qsfpdd'
+  | 'osfp' // OSFP (400G / 800G); does not accept QSFP modules
   | 'lc' // passive LC duplex adapter (patch panel)
   | 'mpo' // passive MPO adapter (patch panel)
   | 'sas'; // SAS / mini-SAS HD (legacy shelves)
@@ -92,6 +93,10 @@ export interface Device {
   /** User overrides for port labels, keyed by port id. */
   portLabels: Record<string, string>;
   pure?: PureSource;
+  /** Chassis depth in mm (3D model). Defaults by role, see model/physical.ts. */
+  depthMm?: number;
+  /** Which rack rails the chassis is fixed to. Defaults: Pure systems front, switches / panels on the rails of their port face. */
+  mount?: Face;
 }
 
 export interface Endpoint {
@@ -154,6 +159,11 @@ export interface Project {
 export interface Rack {
   name: string;
   heightRu: number;
+  /** Cabinet outer width and depth in mm (3D model and cable lengths). Defaults: 600 × 1200. */
+  widthMm?: number;
+  depthMm?: number;
+  /** Extra length added to every routed cable for service loops / dressing, in metres. Default 0.5. */
+  cableSlackM?: number;
 }
 
 export type DataMedia = 'sr-optics' | 'lr-optics' | 'bidi' | 'dac' | 'aoc';

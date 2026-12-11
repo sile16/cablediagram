@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { modelsForRole } from '../catalog/devices';
 import { DEFAULT_AUTO_OPTIONS, type AutoCableOptions } from '../model/types';
 import { FA_ADDON_CARDS, FA_MODELS, FB_MODELS, parsePureUrl, PureUrlError } from '../pure/url';
 import { quickBuild, type QuickBuildConfig } from '../state/quickBuild';
 import { store, useStore } from '../state/store';
+import { ModelPicker } from './ModelPicker';
 import { Check, Field, Modal, Select, Seg, type Option } from './common';
 import { DATA_MEDIA_OPTIONS } from './routingOptions';
 
@@ -76,8 +76,6 @@ function loadPrefs(): Form {
     return DEFAULT_FORM;
   }
 }
-
-const modelOptions = (role: Parameters<typeof modelsForRole>[0]): Option<string>[] => modelsForRole(role).map((m) => ({ value: m.id, label: m.label }));
 
 const PORT_LIMITS: Option<number>[] = [
   { value: 0, label: 'All eligible ports' },
@@ -345,9 +343,7 @@ export function QuickBuild() {
         </div>
         {f.mgmtCount > 0 && (
           <>
-            <Field label="Model">
-              <Select ariaLabel="Management switch model" value={f.mgmtModel} onChange={(v) => set('mgmtModel', v)} options={modelOptions('mgmt')} />
-            </Field>
+            <ModelPicker role="mgmt" ariaLabel="Management switch model" value={f.mgmtModel} onChange={(v) => set('mgmtModel', v)} />
             <Check checked={f.auto.switchMgmt} onChange={(v) => setAuto('switchMgmt', v)}>
               Cable FC switch mgmt ports
             </Check>
@@ -395,13 +391,11 @@ export function QuickBuild() {
                   />
                 </Field>
               </div>
-              <Field label="Model">
-                {f.sanKind === 'fc-switch' ? (
-                  <Select ariaLabel="FC switch model" value={f.fcModel} onChange={(v) => set('fcModel', v)} options={modelOptions('fc')} />
-                ) : (
-                  <Select ariaLabel="Patch panel model" value={f.patchModel} onChange={(v) => set('patchModel', v)} options={modelOptions('patch')} />
-                )}
-              </Field>
+              {f.sanKind === 'fc-switch' ? (
+                <ModelPicker key="fc" role="fc" ariaLabel="FC switch model" value={f.fcModel} onChange={(v) => set('fcModel', v)} />
+              ) : (
+                <ModelPicker key="patch" role="patch" ariaLabel="Patch panel model" value={f.patchModel} onChange={(v) => set('patchModel', v)} />
+              )}
             </>
           )}
           {!isFa && <div className="note">This system has no FC ports.</div>}
@@ -432,9 +426,8 @@ export function QuickBuild() {
         </div>
         {f.dataCount > 0 && (
           <>
-            <Field label="Model" hint="SFP ports land on QSFP-only switches as 4× breakouts.">
-              <Select ariaLabel="Data switch model" value={f.dataModel} onChange={(v) => set('dataModel', v)} options={modelOptions('data')} />
-            </Field>
+            <ModelPicker role="data" ariaLabel="Data switch model" value={f.dataModel} onChange={(v) => set('dataModel', v)} />
+            <div className="hint">SFP ports land on QSFP-only switches as breakouts; 100G ports break out of 400G / 800G OSFP ports.</div>
             <Check checked={f.auto.includeReplication} onChange={(v) => setAuto('includeReplication', v)}>
               Cable replication ports
             </Check>

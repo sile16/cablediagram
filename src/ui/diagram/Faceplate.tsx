@@ -54,11 +54,12 @@ function Cage({ p }: { p: PortDef }) {
     case 'sfp':
     case 'qsfp':
     case 'qsfpdd':
+    case 'osfp':
       return (
         <g>
           <rect x={x} y={y} width={w} height={h} rx={2} fill="#aeb6c1" />
           <rect x={x + 5} y={y + 6} width={w - 10} height={h - 12} rx={1.5} fill="#16191e" />
-          {p.cage === 'qsfpdd' && <rect x={x + 5} y={p.y - 1.5} width={w - 10} height={3} fill="#454c57" />}
+          {(p.cage === 'qsfpdd' || p.cage === 'osfp') && <rect x={x + 5} y={p.y - 1.5} width={w - 10} height={3} fill="#454c57" />}
           <rect x={p.x - 5} y={flip ? y + h - 4 : y} width={10} height={4} fill={p.protocol === 'fc' ? '#2f6fdb' : '#3bd16f'} opacity={0.8} />
         </g>
       );

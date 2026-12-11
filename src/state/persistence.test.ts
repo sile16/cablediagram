@@ -23,4 +23,12 @@ describe('parseProject', () => {
     delete old.autoOptions.dataSwitchMgmt;
     expect(parseProject(old).autoOptions.dataSwitchMgmt).toBe(false);
   });
+
+  it('keeps valid rack dimensions and cable slack, and drops invalid ones', () => {
+    const base = JSON.parse(serializeProject(emptyProject()));
+    base.rack = { name: 'R1', heightRu: 42, widthMm: 600, depthMm: 1200, cableSlackM: 0 };
+    expect(parseProject(base).rack).toEqual({ name: 'R1', heightRu: 42, widthMm: 600, depthMm: 1200, cableSlackM: 0 });
+    base.rack = { name: 'R1', heightRu: 42, widthMm: -5, depthMm: 'deep', cableSlackM: Number.NaN };
+    expect(parseProject(base).rack).toEqual({ name: 'R1', heightRu: 42 });
+  });
 });

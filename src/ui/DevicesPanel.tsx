@@ -7,6 +7,7 @@ import { fetchPureDevice } from '../pure/client';
 import { buildFaUrl, FA_MODELS, parsePureUrl, PureUrlError } from '../pure/url';
 import { store, useStore } from '../state/store';
 import { Field, Icon, Modal, Select, Seg } from './common';
+import { ModelPicker } from './ModelPicker';
 import { ROLE_COLOR, ROLE_LABEL } from './hooks';
 
 type AddKind = 'switch' | 'pure';
@@ -15,6 +16,7 @@ export function DevicesPanel() {
   const devices = useStore((s) => s.project.devices);
   const rackHeight = useStore((s) => s.project.rack.heightRu);
   const selection = useStore((s) => s.selection);
+  const readOnly = useStore((s) => s.readOnly);
   const [adding, setAdding] = useState<AddKind | null>(null);
 
   const sorted = [...devices].sort((a, b) => b.ru - a.ru);
@@ -22,34 +24,38 @@ export function DevicesPanel() {
 
   return (
     <div className="panel-body" data-testid="devices-panel">
-      <div className="btn-row" style={{ marginBottom: 12 }}>
-        <button type="button" className="btn small" onClick={() => setAdding('switch')}>
-          <Icon name="plus" size={14} /> Switch / panel
-        </button>
-        <button type="button" className="btn small" onClick={() => setAdding('pure')}>
-          <Icon name="plus" size={14} /> Pure system
-        </button>
-        <button
-          type="button"
-          className="btn small ghost"
-          title="Stack switches at the top and storage below"
-          disabled={!devices.length}
-          onClick={() => {
-            const s = store.getState();
-            s.commit((p) => {
-              const pos = autoArrange(p.devices, p.rack.heightRu);
-              for (const d of p.devices) d.ru = pos.get(d.id) ?? d.ru;
-            });
-            s.requestFit();
-          }}
-        >
-          <Icon name="rack" size={14} /> Auto-arrange
-        </button>
-      </div>
+      {!readOnly && (
+        <div className="btn-row" style={{ marginBottom: 12 }}>
+          <button type="button" className="btn small" onClick={() => setAdding('switch')}>
+            <Icon name="plus" size={14} /> Switch / panel
+          </button>
+          <button type="button" className="btn small" onClick={() => setAdding('pure')}>
+            <Icon name="plus" size={14} /> Pure system
+          </button>
+          <button
+            type="button"
+            className="btn small ghost"
+            title="Stack switches at the top and storage below"
+            disabled={!devices.length}
+            onClick={() => {
+              const s = store.getState();
+              s.commit((p) => {
+                const pos = autoArrange(p.devices, p.rack.heightRu);
+                for (const d of p.devices) d.ru = pos.get(d.id) ?? d.ru;
+              });
+              s.requestFit();
+            }}
+          >
+            <Icon name="rack" size={14} /> Auto-arrange
+          </button>
+        </div>
+      )}
       <div className="muted small" style={{ marginBottom: 8 }}>
         {devices.length} device{devices.length === 1 ? '' : 's'} · {used}U of {rackHeight}U used
       </div>
-      {sorted.length === 0 && <div className="note">No devices yet. Use Quick Build or add devices here.</div>}
+      {sorted.length === 0 && (
+        <div className="note">{readOnly ? 'This shared rack has no devices.' : 'No devices yet. Use Quick Build or add devices here.'}</div>
+      )}
       <div className="list" role="listbox" aria-label="Devices">
         {sorted.map((d) => (
           <button
@@ -75,8 +81,8 @@ export function DevicesPanel() {
           </button>
         ))}
       </div>
-      {adding === 'switch' && <AddSwitchDialog onClose={() => setAdding(null)} />}
-      {adding === 'pure' && <AddPureDialog onClose={() => setAdding(null)} />}
+      {adding === 'switch' && !readOnly && <AddSwitchDialog onClose={() => setAdding(null)} />}
+      {adding === 'pure' && !readOnly && <AddPureDialog onClose={() => setAdding(null)} />}
     </div>
   );
 }
@@ -158,9 +164,7 @@ function AddSwitchDialog({ onClose }: { onClose: () => void }) {
           ]}
         />
       </Field>
-      <Field label="Model" hint={m.description}>
-        <Select ariaLabel="Model" value={model} onChange={setModel} options={modelsForRole(role).map((x) => ({ value: x.id, label: x.label }))} />
-      </Field>
+      <ModelPicker key={role} role={role} ariaLabel="Model" value={model} onChange={setModel} />
       <Field label="Name" htmlFor="add-sw-name">
         <input id="add-sw-name" className="input" value={name} onChange={(e) => setName(e.target.value)} />
       </Field>

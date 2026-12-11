@@ -23,7 +23,15 @@ interface ViewXf {
 }
 
 type Drag =
-  | { kind: 'pan'; startX: number; startY: number; orig: ViewXf; moved: boolean }
+  | {
+      kind: 'pan';
+      startX: number;
+      startY: number;
+      orig: ViewXf;
+      moved: boolean;
+      /** Run on release without movement instead of clearing the selection (view-only clicks on ports and devices). */
+      onClick?: () => void;
+    }
   | {
       kind: 'device';
       deviceId: string;
@@ -86,6 +94,7 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
   const connectFrom = useStore((s) => s.connectFrom);
   const images = useStore((s) => s.images);
   const fitRequest = useStore((s) => s.fitRequest);
+  const readOnly = useStore((s) => s.readOnly);
   const { byConn } = useIssueIndex();
   const scene = useScene();
 
@@ -205,7 +214,7 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
       setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, orig: xf, moved: false });
       return;
     }
-    if (t.handle) {
+    if (t.handle && !readOnly) {
       const [connId, end] = t.handle.split('|') as [string, 'a' | 'b'];
       const w = toWorld(e.clientX, e.clientY);
       setDrag({ kind: 'endpoint', connId, end, x: w.x, y: w.y, over: null });
@@ -248,6 +257,17 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
       setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, orig: xf, moved: false });
       return;
     }
+    if (readOnly && t.port && !t.conn) {
+      // View only: no device drag. A click selects the port or its cable; a drag pans.
+      const p = parsePortKey(t.port);
+      const onClick = () => {
+        const users = connectionsAt(project, p.deviceId, p.portId);
+        if (users.length === 1) store.getState().select({ type: 'connection', id: users[0]!.conn.id });
+        else store.getState().select({ type: 'port', ...p });
+      };
+      setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, orig: xf, moved: false, onClick });
+      return;
+    }
     if (t.port && !t.conn) {
       // Pressing a port may start a device drag; a plain click selects the port (see pointer up).
       const p = parsePortKey(t.port);
@@ -269,6 +289,11 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
     }
     if (t.conn) {
       store.getState().select({ type: 'connection', id: t.conn });
+      return;
+    }
+    if (readOnly && t.device) {
+      const id = t.device;
+      setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, orig: xf, moved: false, onClick: () => store.getState().select({ type: 'device', id }) });
       return;
     }
     if (t.device) {
@@ -323,7 +348,9 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
     const d = drag;
     setDrag(null);
     if (!d) return;
-    if (d.kind === 'pan' && !d.moved) {
+    if (d.kind === 'pan' && !d.moved && d.onClick) {
+      d.onClick();
+    } else if (d.kind === 'pan' && !d.moved) {
       store.getState().select(null);
       if (tool === 'connect') store.getState().setConnectFrom(null);
     } else if (d.kind === 'device' && !d.moved && d.port) {
@@ -604,6 +631,7 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
 
           {/* endpoint handles for the selected cable */}
           {selectedConnId &&
+            !readOnly &&
             (() => {
               const r = routes.find((x) => x.connId === selectedConnId);
               if (!r) return null;
@@ -692,15 +720,17 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
         </button>
       </div>
       <div className="canvas-hint">
-        {tool === 'connect'
-          ? connectFrom
-            ? 'Click a second port to connect · Esc to cancel'
-            : 'Connect tool: click the first port'
-          : selection?.type === 'connection'
-            ? 'Drag the A or B handle onto another port to move this cable · Delete removes it'
-            : selection?.type === 'device'
-              ? 'Drag the device to another rack unit · Delete removes it'
-              : 'Drag to pan · Ctrl/⌘ + scroll to zoom · click a cable to move its ports · drag a device to re-rack it'}
+        {readOnly
+          ? 'Drag to pan · Ctrl/⌘ + scroll to zoom · hover or click a cable to highlight it'
+          : tool === 'connect'
+            ? connectFrom
+              ? 'Click a second port to connect · Esc to cancel'
+              : 'Connect tool: click the first port'
+            : selection?.type === 'connection'
+              ? 'Drag the A or B handle onto another port to move this cable · Delete removes it'
+              : selection?.type === 'device'
+                ? 'Drag the device to another rack unit · Delete removes it'
+                : 'Drag to pan · Ctrl/⌘ + scroll to zoom · click a cable to move its ports · drag a device to re-rack it'}
       </div>
       {tip && !drag && (
         <div className="tooltip" style={{ left: tip.x + 14, top: tip.y + 14 }}>

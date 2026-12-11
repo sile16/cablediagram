@@ -58,14 +58,24 @@ export function pureFromFixture(key: keyof typeof FIXTURES, name: string, ru: nu
 /** Standard FlashArray rack: 2 mgmt, 2 data, 2 FC switches + one array. */
 export function standardProject(fixture: keyof typeof FIXTURES = 'fa-x70r4-fc', opts: { dataModel?: string; fcModel?: string } = {}): Project {
   const p = emptyProject('Test');
+  // Stack switches down from U42 by their real height, so 2U models don't overlap.
+  let top = 42;
+  const next = (model: string, name: string) => {
+    const d = createCatalogDevice(model, name, 1);
+    d.ru = top - d.heightRu + 1;
+    top = d.ru - 1;
+    return d;
+  };
   p.devices = [
-    createCatalogDevice('mgmt-48x1g-4x10g', 'MGMT-SW-A', 42),
-    createCatalogDevice('mgmt-48x1g-4x10g', 'MGMT-SW-B', 41),
-    createCatalogDevice(opts.dataModel ?? 'eth-48x25g-8x100g', 'DATA-SW-A', 40),
-    createCatalogDevice(opts.dataModel ?? 'eth-48x25g-8x100g', 'DATA-SW-B', 39),
-    createCatalogDevice(opts.fcModel ?? 'fc-48x32g', 'FC-SW-A', 38),
-    createCatalogDevice(opts.fcModel ?? 'fc-48x32g', 'FC-SW-B', 37),
-    pureFromFixture(fixture, 'ARRAY-01', 30),
+    next('mgmt-48x1g-4x10g', 'MGMT-SW-A'),
+    next('mgmt-48x1g-4x10g', 'MGMT-SW-B'),
+    next(opts.dataModel ?? 'eth-48x25g-8x100g', 'DATA-SW-A'),
+    next(opts.dataModel ?? 'eth-48x25g-8x100g', 'DATA-SW-B'),
+    next(opts.fcModel ?? 'fc-48x32g', 'FC-SW-A'),
+    next(opts.fcModel ?? 'fc-48x32g', 'FC-SW-B'),
   ];
+  const array = pureFromFixture(fixture, 'ARRAY-01', 30);
+  array.ru = Math.min(30, top - array.heightRu + 1);
+  p.devices.push(array);
   return p;
 }

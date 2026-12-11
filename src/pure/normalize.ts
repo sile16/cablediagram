@@ -42,6 +42,7 @@ function cageOf(connector: string | null | undefined, portType: string | undefin
   if (c === 'rj45') return 'rj45';
   if (c === 'sfp') return 'sfp';
   if (c.startsWith('qsfpdd') || c === 'qsfp-dd') return 'qsfpdd';
+  if (c.startsWith('osfp')) return 'osfp';
   if (c.startsWith('qsfp')) return 'qsfp';
   if (c === 'sas' || portType === 'sas') return 'sas';
   return portType === 'fc' ? 'sfp' : 'rj45';
@@ -153,7 +154,7 @@ function toPortDef(p: RawPurePort, name: string, group: string | undefined, scal
   if (group) def.group = group;
   if (shipped) def.shippedOpticSpeed = shipped.toLowerCase();
   if (cage === 'qsfp') def.lanes = 4;
-  if (cage === 'qsfpdd') def.lanes = 8;
+  if (cage === 'qsfpdd' || cage === 'osfp') def.lanes = 8;
   if (p.pci_slot !== undefined) def.pciSlot = p.pci_slot;
   if (p.pci_card) def.pciCard = p.pci_card;
   return def;

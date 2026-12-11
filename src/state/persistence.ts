@@ -1,12 +1,12 @@
 /**
  * Saving and loading projects: localStorage autosave, project files (.json)
- * and compressed share links (#p=...). Share links omit Pure port lists (they
- * are re-fetched from purerackdiagram on open) to keep URLs short.
+ * and the legacy share-link format (#p=...), which omits Pure port lists (they
+ * are re-fetched from purerackdiagram on open). New full-state links are in share.ts.
  */
 
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from 'lz-string';
 import { catalogModel, layoutCatalogModel } from '../catalog/devices';
-import { DEFAULT_AUTO_OPTIONS, DEFAULT_VIEW, type Device, type Project } from '../model/types';
+import { DEFAULT_AUTO_OPTIONS, DEFAULT_VIEW, type Device, type Project, type Rack } from '../model/types';
 
 const AUTOSAVE_KEY = 'cablediagram:project:v1';
 const BACKUP_KEY = 'cablediagram:project:backup:v1';
@@ -27,16 +27,27 @@ export function parseProject(value: unknown): Project {
     id: typeof v.id === 'string' ? v.id : `prj_${Date.now().toString(36)}`,
     name: typeof v.name === 'string' ? v.name : 'New rack',
     notes: typeof v.notes === 'string' ? v.notes : '',
-    rack: {
-      name: v.rack?.name ?? 'Rack 1',
-      heightRu: Math.max(1, Math.min(60, Number(v.rack?.heightRu) || 42)),
-    },
+    rack: parseRack(v.rack),
     devices,
     connections: v.connections,
     view: upgradeView(v.view),
     autoOptions: { ...DEFAULT_AUTO_OPTIONS, ...(v.autoOptions ?? {}) },
     updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : new Date().toISOString(),
   };
+}
+
+const isPositive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
+
+function parseRack(r: Partial<Rack> | undefined): Rack {
+  const rack: Rack = {
+    name: typeof r?.name === 'string' ? r.name : 'Rack 1',
+    heightRu: Math.max(1, Math.min(60, Number(r?.heightRu) || 42)),
+  };
+  if (isPositive(r?.widthMm)) rack.widthMm = r.widthMm;
+  if (isPositive(r?.depthMm)) rack.depthMm = r.depthMm;
+  // Zero slack is a valid choice.
+  if (typeof r?.cableSlackM === 'number' && Number.isFinite(r.cableSlackM) && r.cableSlackM >= 0) rack.cableSlackM = r.cableSlackM;
+  return rack;
 }
 
 /**
@@ -106,7 +117,7 @@ export function loadBackup(): Project | undefined {
   }
 }
 
-/** Encode a project for a share link: drop regenerable port lists. */
+/** Legacy (#p=) share-link encoding, kept for tests of old links: drops port lists. New links use share.ts. */
 export function encodeShare(p: Project): string {
   const slim = {
     ...p,
@@ -116,21 +127,11 @@ export function encodeShare(p: Project): string {
   return compressToEncodedURIComponent(JSON.stringify(slim));
 }
 
+/** Decode a legacy #p= share link. Existing customer links must keep working. */
 export function decodeShare(encoded: string): Project {
   const json = decompressFromEncodedURIComponent(encoded);
   if (!json) throw new ProjectFormatError('The share link is incomplete or damaged.');
   return parseProject(JSON.parse(json));
-}
-
-export function shareUrl(p: Project): string {
-  const base = `${location.origin}${location.pathname}${location.search}`;
-  return `${base}#p=${encodeShare(p)}`;
-}
-
-/** Read "#p=..." from the current location, if present. */
-export function readShareFromLocation(): string | undefined {
-  const m = /[#&]p=([^&]+)/.exec(location.hash);
-  return m?.[1];
 }
 
 export function downloadText(filename: string, text: string, mime: string): void {
