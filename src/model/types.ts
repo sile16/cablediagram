@@ -126,13 +126,15 @@ export type RoutingStyle = 'orthogonal' | 'rounded' | 'curvy' | 'straight';
 export interface ViewSettings {
   face: Face;
   routing: RoutingStyle;
-  /** Add routing channels between devices (U labels stay true). */
+  /** Add routing channels between devices (not to scale). Off by default: devices sit flush at true RU scale. */
   cableChannels: boolean;
   /** Collapse runs of empty rack units into a short break. */
   collapseEmpty: boolean;
   hiddenCategories: CategoryId[];
   showPortLabels: boolean;
   showCableLabels: boolean;
+  /** Layout revision the settings were saved under (see persistence upgradeView). */
+  rev?: number;
 }
 
 export interface Project {
@@ -189,9 +191,10 @@ export const DEFAULT_AUTO_OPTIONS: AutoCableOptions = {
 export const DEFAULT_VIEW: ViewSettings = {
   face: 'rear',
   routing: 'orthogonal',
-  cableChannels: true,
+  cableChannels: false,
   collapseEmpty: true,
   hiddenCategories: [],
   showPortLabels: false,
   showCableLabels: false,
+  rev: 2,
 };

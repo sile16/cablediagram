@@ -47,11 +47,21 @@ describe('computeScene', () => {
     }
   });
 
-  it('keeps devices at true rack order and grows channels for lanes', () => {
+  it('keeps devices at true rack order, flush by default', () => {
     const p = cabled();
     const scene = computeScene(p);
     const ys = [...p.devices].sort((a, b) => b.ru - a.ru).map((d) => scene.geometry.boxes.get(d.id)!.y);
     expect([...ys].sort((a, b) => a - b)).toEqual(ys);
+    expect(Math.max(...scene.geometry.gaps.map((g) => g.y1 - g.y0))).toBe(0);
+    // Adjacent slots touch: each slot starts where the previous one ends.
+    const slots = scene.geometry.slots;
+    for (let i = 1; i < slots.length; i++) expect(slots[i]!.y).toBe(slots[i - 1]!.y + slots[i - 1]!.h);
+  });
+
+  it('grows cable channels for lanes when cable space is turned on', () => {
+    const p = cabled();
+    p.view.cableChannels = true;
+    const scene = computeScene(p);
     expect(Math.max(...scene.geometry.gaps.map((g) => g.y1 - g.y0))).toBeGreaterThan(70);
   });
 

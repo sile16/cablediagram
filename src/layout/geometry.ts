@@ -3,9 +3,10 @@
  *
  * The rack is drawn top (highest U) to bottom. Every device / empty run is a
  * "slot"; between consecutive slots (and above the first / below the last)
- * there is a "gap" that serves as a horizontal cable channel. Gap heights are
- * sized from the number of routing lanes the router needs, so U labels on the
- * rails stay truthful while cables get room to run cleanly.
+ * there is a "gap". By default gaps are zero height, so devices sit flush at
+ * true RU scale and cables fan over the device edges. With the optional
+ * "cable space" view setting, gaps become horizontal cable channels sized from
+ * the number of routing lanes the router needs.
  */
 
 import { RACK_WIDTH, RU_HEIGHT, type Device, type Project } from '../model/types';

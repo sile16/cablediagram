@@ -219,10 +219,18 @@ function laneY(geo: RackGeometry, gap: number, group: 'above' | 'below' | 'mid',
   return g.y0 + pad + (counts.above + lane) * spacing;
 }
 
-function laneYZeroGap(geo: RackGeometry, gap: number, group: 'above' | 'below' | 'mid', lane: number): number {
-  // No channel space (true-scale mode): fan lanes just over the device edges.
+function laneYZeroGap(
+  geo: RackGeometry,
+  gap: number,
+  group: 'above' | 'below' | 'mid',
+  lane: number,
+  counts?: { above: number; mid: number; below: number },
+): number {
+  // No channel space (true-scale mode): fan lanes just over the device edges,
+  // squeezed so a busy boundary stays within the faceplate margin.
   const g = geo.gaps[gap]!;
-  const s = 12;
+  const n = counts ? Math.max(counts.above, counts.below, Math.ceil(counts.mid / 2)) : 1;
+  const s = Math.max(5, Math.min(12, 96 / Math.max(1, n)));
   if (group === 'above') return g.y0 - s * (lane + 1);
   if (group === 'below') return g.y1 + s * (lane + 1);
   return g.y0 + (lane % 2 === 0 ? 1 : -1) * s * Math.ceil(lane / 2);
@@ -301,7 +309,8 @@ function labelPoint(points: Pt[]): Pt {
 function buildRoutes(project: Project, geo: RackGeometry, plans: Plan[], gapGroups: Map<number, { above: number; mid: number; below: number }>): Route[] {
   const style = project.view.routing;
   const zeroGaps = !project.view.cableChannels;
-  const yFor = (s: Seg) => (zeroGaps ? laneYZeroGap(geo, s.gap, s.group, s.lane) : laneY(geo, s.gap, s.group, s.lane, gapGroups.get(s.gap)!));
+  const yFor = (s: Seg) =>
+    zeroGaps ? laneYZeroGap(geo, s.gap, s.group, s.lane, gapGroups.get(s.gap)) : laneY(geo, s.gap, s.group, s.lane, gapGroups.get(s.gap)!);
   const gutterX = (side: Side, lane: number) =>
     side === 'left' ? geo.rackLeft - RAIL_WIDTH - GUTTER_PAD - lane * LANE_SPACING : geo.rackRight + RAIL_WIDTH + GUTTER_PAD + lane * LANE_SPACING;
 

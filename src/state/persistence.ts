@@ -33,10 +33,21 @@ export function parseProject(value: unknown): Project {
     },
     devices,
     connections: v.connections,
-    view: { ...DEFAULT_VIEW, ...(v.view ?? {}) },
+    view: upgradeView(v.view),
     autoOptions: { ...DEFAULT_AUTO_OPTIONS, ...(v.autoOptions ?? {}) },
     updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : new Date().toISOString(),
   };
+}
+
+/**
+ * View settings saved before layout revision 2 had cable channels on by default,
+ * which left gaps between devices. Rev 2 draws the rack flush at true scale.
+ */
+const VIEW_REV = 2;
+function upgradeView(view: Partial<Project['view']> | undefined): Project['view'] {
+  const out = { ...DEFAULT_VIEW, ...(view ?? {}), rev: VIEW_REV };
+  if ((view?.rev ?? 1) < VIEW_REV) out.cableChannels = false;
+  return out;
 }
 
 /** Catalog devices are stored without ports in share links; regenerate them from the model. */

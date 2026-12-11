@@ -57,7 +57,7 @@ export function LayersPanel() {
           <Seg ariaLabel="Routing style" value={view.routing} onChange={(routing) => setView({ routing })} options={ROUTING_OPTIONS} />
         </Field>
         <Check checked={view.cableChannels} onChange={(cableChannels) => setView({ cableChannels })}>
-          Cable channels between devices
+          Add cable space between devices (not to scale)
         </Check>
         <Check checked={view.collapseEmpty} onChange={(collapseEmpty) => setView({ collapseEmpty })}>
           Collapse empty rack space
