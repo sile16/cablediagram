@@ -71,7 +71,17 @@ describe('autoCable - FlashArray FC', () => {
     run(p);
     expect(p.connections.filter((c) => c.category === 'replication')).toHaveLength(4);
     const swMgmt = p.connections.filter((c) => c.category === 'mgmt' && c.a.portId === 'mgmt0');
-    expect(swMgmt).toHaveLength(4);
+    // Only the FC switches by default; Ethernet switch mgmt is opt-in.
+    expect(swMgmt.map((c) => p.devices.find((d) => d.id === c.a.deviceId)?.role).sort()).toEqual(['fc', 'fc']);
+  });
+
+  it('cables Ethernet switch mgmt0 only when dataSwitchMgmt is on', () => {
+    const p = standardProject();
+    run(p, { dataSwitchMgmt: true });
+    expect(p.connections.filter((c) => c.category === 'mgmt' && c.a.portId === 'mgmt0')).toHaveLength(4);
+    const q = standardProject();
+    run(q, { switchMgmt: false });
+    expect(q.connections.filter((c) => c.category === 'mgmt' && c.a.portId === 'mgmt0')).toHaveLength(0);
   });
 
   it('produces a project with no validation errors', () => {

@@ -22,7 +22,7 @@ test('quick build cables a FlashArray FC rack with no issues', async ({ page }) 
   const n = await cableCount(page);
   expect(n).toBeGreaterThan(10);
 
-  expect(await layerCount(page, 'Management')).toBe(6); // 2 controllers + mgmt0 of 2 FC and 2 data switches
+  expect(await layerCount(page, 'Management')).toBe(4); // 2 controllers + mgmt0 of 2 FC switches (Ethernet switch mgmt is opt-in)
   expect(await layerCount(page, 'Fibre Channel')).toBeGreaterThan(0);
 
   await page.getByTestId('main-tab-portmap').click();
@@ -35,7 +35,7 @@ test('quick build cables a FlashArray FC rack with no issues', async ({ page }) 
 test('two management cables per controller doubles the controller mgmt links', async ({ page }) => {
   await page.getByTestId('quick-build').getByRole('radiogroup', { name: 'Management cables per controller' }).getByRole('radio', { name: '2' }).click();
   await buildRack(page);
-  expect(await layerCount(page, 'Management')).toBe(8); // 4 controller + 4 switch mgmt0
+  expect(await layerCount(page, 'Management')).toBe(6); // 4 controller + 2 FC switch mgmt0
 });
 
 test('patch panel replaces FC switches', async ({ page }) => {

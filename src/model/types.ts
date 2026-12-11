@@ -164,8 +164,10 @@ export interface AutoCableOptions {
   ethPortsPerController: number;
   includeReplication: boolean;
   includeShelf: boolean;
-  /** Cable the out-of-band mgmt port of FC / data switches to the management switches. */
+  /** Cable the out-of-band mgmt port of FC switches (and other catalog gear) to the management switches. */
   switchMgmt: boolean;
+  /** Cable the out-of-band mgmt port of Ethernet data switches. Off by default: they are usually managed from an existing OOB network. */
+  dataSwitchMgmt: boolean;
   dataMedia: DataMedia;
   fiber: 'om3' | 'om4' | 'om5' | 'os2';
   copper: 'cat6' | 'cat6a';
@@ -178,6 +180,7 @@ export const DEFAULT_AUTO_OPTIONS: AutoCableOptions = {
   includeReplication: true,
   includeShelf: true,
   switchMgmt: true,
+  dataSwitchMgmt: false,
   dataMedia: 'sr-optics',
   fiber: 'om4',
   copper: 'cat6',

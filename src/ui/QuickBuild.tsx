@@ -349,7 +349,10 @@ export function QuickBuild() {
               <Select ariaLabel="Management switch model" value={f.mgmtModel} onChange={(v) => set('mgmtModel', v)} options={modelOptions('mgmt')} />
             </Field>
             <Check checked={f.auto.switchMgmt} onChange={(v) => setAuto('switchMgmt', v)}>
-              Cable FC / data switch mgmt ports too
+              Cable FC switch mgmt ports
+            </Check>
+            <Check checked={f.auto.dataSwitchMgmt} onChange={(v) => setAuto('dataSwitchMgmt', v)}>
+              Cable Ethernet switch mgmt ports
             </Check>
           </>
         )}

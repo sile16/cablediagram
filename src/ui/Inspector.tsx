@@ -165,7 +165,10 @@ function ProjectInspector() {
           Expansion shelves
         </Check>
         <Check checked={opts.switchMgmt} onChange={(v) => setOpt('switchMgmt', v)}>
-          Switch mgmt ports
+          FC switch mgmt ports
+        </Check>
+        <Check checked={opts.dataSwitchMgmt} onChange={(v) => setOpt('dataSwitchMgmt', v)}>
+          Ethernet switch mgmt ports
         </Check>
         <div className="btn-row" style={{ marginTop: 8 }}>
           <button

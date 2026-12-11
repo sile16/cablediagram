@@ -343,8 +343,11 @@ export function autoCable(project: Project, opts: AutoCableOptions = project.aut
   }
 
   // --- Switch OOB management ports
-  if (opts.switchMgmt && mgmtSw.length) {
-    const managed = [...dataSw, ...fcSw, ...project.devices.filter((d) => d.role === 'other' && d.kind === 'catalog')];
+  if ((opts.switchMgmt || opts.dataSwitchMgmt) && mgmtSw.length) {
+    const managed = [
+      ...(opts.dataSwitchMgmt ? dataSw : []),
+      ...(opts.switchMgmt ? [...fcSw, ...project.devices.filter((d) => d.role === 'other' && d.kind === 'catalog')] : []),
+    ];
     managed.forEach((sw, i) => {
       const p = sw.ports.find((x) => x.id === 'mgmt0');
       if (p) link(sw, p, mgmtSw, i % mgmtSw.length, 'mgmt', 'mgmt');
