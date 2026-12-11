@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { autoCable } from '../cabling/autocable';
 import { standardProject } from '../test/helpers';
 import { computeScene } from './router';
+import { createCatalogDevice } from '../model/factory';
+import { newRack } from '../model/racks';
 import type { Project, RoutingStyle } from '../model/types';
 
 function cabled(): Project {
@@ -50,11 +52,11 @@ describe('computeScene', () => {
   it('keeps devices at true rack order, flush by default', () => {
     const p = cabled();
     const scene = computeScene(p);
-    const ys = [...p.devices].sort((a, b) => b.ru - a.ru).map((d) => scene.geometry.boxes.get(d.id)!.y);
+    const ys = [...p.devices].sort((a, b) => b.ru - a.ru).map((d) => scene.racks[0]!.geometry.boxes.get(d.id)!.y);
     expect([...ys].sort((a, b) => a - b)).toEqual(ys);
-    expect(Math.max(...scene.geometry.gaps.map((g) => g.y1 - g.y0))).toBe(0);
+    expect(Math.max(...scene.racks[0]!.geometry.gaps.map((g) => g.y1 - g.y0))).toBe(0);
     // Adjacent slots touch: each slot starts where the previous one ends.
-    const slots = scene.geometry.slots;
+    const slots = scene.racks[0]!.geometry.slots;
     for (let i = 1; i < slots.length; i++) expect(slots[i]!.y).toBe(slots[i - 1]!.y + slots[i - 1]!.h);
   });
 
@@ -62,7 +64,7 @@ describe('computeScene', () => {
     const p = cabled();
     p.view.cableChannels = true;
     const scene = computeScene(p);
-    expect(Math.max(...scene.geometry.gaps.map((g) => g.y1 - g.y0))).toBeGreaterThan(70);
+    expect(Math.max(...scene.racks[0]!.geometry.gaps.map((g) => g.y1 - g.y0))).toBeGreaterThan(70);
   });
 
   it('shows pass-through stubs on the front face for front-facing panels', () => {
@@ -91,8 +93,72 @@ describe('computeScene', () => {
   it('collapses long empty runs into breaks', () => {
     const p = cabled();
     const scene = computeScene(p);
-    expect(scene.geometry.slots.some((s) => s.kind === 'break')).toBe(true);
+    expect(scene.racks[0]!.geometry.slots.some((s) => s.kind === 'break')).toBe(true);
     p.view.collapseEmpty = false;
-    expect(computeScene(p).geometry.slots.some((s) => s.kind === 'break')).toBe(false);
+    expect(computeScene(p).racks[0]!.geometry.slots.some((s) => s.kind === 'break')).toBe(false);
+  });
+});
+
+describe('multiple racks', () => {
+  function twoRacks(): Project {
+    const p = cabled();
+    const r2 = { ...newRack('Rack 2'), x: 900 };
+    p.racks.push(r2);
+    const sp = createCatalogDevice('eth-32x100g', 'SPINE-1', 40, 'data', r2.id);
+    p.devices.push(sp);
+    const leaf = p.devices.find((d) => d.name === 'DATA-SW-A')!;
+    p.connections.push({
+      id: 'x1',
+      a: { deviceId: leaf.id, portId: leaf.ports.at(-1)!.id, optic: null },
+      b: { deviceId: sp.id, portId: sp.ports[0]!.id, optic: null },
+      cable: 'mpo12-om4',
+      category: 'eth',
+      auto: false,
+    });
+    return p;
+  }
+
+  it('lays racks out left to right without overlapping', () => {
+    const p = twoRacks();
+    p.view.face = 'front';
+    const scene = computeScene(p);
+    expect(scene.racks.map((r) => r.rack.name)).toEqual(['Rack 1', 'Rack 2']);
+    const [a, b] = scene.racks;
+    expect(a!.x1).toBeLessThan(b!.x0);
+    expect(b!.geometry.rackLeft).toBeGreaterThan(a!.geometry.rackRight);
+    expect(scene.rackOfDevice.get(scene.racks[1]!.geometry.boxes.keys().next().value!)!.rack.name).toBe('Rack 2');
+  });
+
+  it('mirrors the rack order in the rear view', () => {
+    const p = twoRacks();
+    p.view.face = 'front';
+    expect(computeScene(p).racks.map((r) => r.rack.name)).toEqual(['Rack 1', 'Rack 2']);
+    p.view.face = 'rear';
+    expect(computeScene(p).racks.map((r) => r.rack.name)).toEqual(['Rack 2', 'Rack 1']);
+  });
+
+  it('routes a cable between racks over the top, from port to port', () => {
+    const p = twoRacks();
+    p.view.face = 'rear';
+    const scene = computeScene(p);
+    const r = scene.routes.find((x) => x.connId === 'x1')!;
+    expect(r.hiddenEnd).toBeUndefined();
+    const c = p.connections.find((x) => x.id === 'x1')!;
+    const pa = scene.ports.get(`${c.a.deviceId}::${c.a.portId}`)!;
+    const pb = scene.ports.get(`${c.b.deviceId}::${c.b.portId}`)!;
+    expect(r.points[0]).toEqual({ x: pa.x, y: pa.y });
+    expect(r.points.at(-1)).toEqual({ x: pb.x, y: pb.y });
+    expect(Math.min(...r.points.map((q) => q.y))).toBeLessThan(0);
+    expect(scene.bounds.y).toBeLessThan(Math.min(...r.points.map((q) => q.y)));
+  });
+
+  it('ends a cable whose far end is on the other face at the top of the far rack', () => {
+    const p = twoRacks();
+    p.devices.find((d) => d.name === 'SPINE-1')!.portsFace = 'front';
+    const scene = computeScene(p);
+    const r = scene.routes.find((x) => x.connId === 'x1')!;
+    expect(r.hiddenEnd).toBe('b');
+    const far = scene.racks.find((x) => x.rack.name === 'Rack 2')!;
+    expect(r.b.y).toBe(far.geometry.top);
   });
 });

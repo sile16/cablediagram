@@ -155,7 +155,7 @@ test('share link opens a copy of the rack', async ({ page, context }) => {
   await page.getByTestId('share-copy').click();
   await expect(page.getByTestId('share-copy')).toHaveText('Copied');
   const url = await page.evaluate(() => navigator.clipboard.readText());
-  expect(url).toContain('#s=2z.');
+  expect(url).toContain('#s=3z.');
   expect(url).toBe(await page.getByTestId('share-link').inputValue());
 
   const other = await context.newPage();

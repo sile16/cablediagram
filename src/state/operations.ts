@@ -8,7 +8,8 @@ import { chooseBreakoutMedia, chooseMedia } from '../cabling/media';
 import { isBreakoutPair, portsCompatible } from '../cabling/autocable';
 import { portKey, resolveEndpoint, validateConnection } from '../cabling/validate';
 import { uid } from '../model/ids';
-import type { CategoryId, Connection, Device, Endpoint, PortDef, Project } from '../model/types';
+import { defaultTrayHeightMm, devicesInRack, newRack, nextRackName, nextRackPlacement, nextTrayName } from '../model/racks';
+import type { CableTray, CategoryId, Connection, Device, Endpoint, FloorPoint, PortDef, Project, Rack } from '../model/types';
 
 export function inferCategory(a: PortDef, b: PortDef): CategoryId {
   const ports = [a, b];
@@ -132,6 +133,39 @@ function repickMedia(project: Project, conn: Connection, moved: 'a' | 'b'): void
 export function deleteDevice(project: Project, deviceId: string): void {
   project.devices = project.devices.filter((d) => d.id !== deviceId);
   project.connections = project.connections.filter((c) => c.a.deviceId !== deviceId && c.b.deviceId !== deviceId);
+}
+
+/** Add an empty rack next to the existing ones (same size and height as the last rack). */
+export function addRack(project: Project, at?: Pick<Rack, 'x' | 'y' | 'rotation'>): Rack {
+  const last = project.racks[project.racks.length - 1];
+  const rack: Rack = { ...newRack(nextRackName(project.racks)), ...(at ?? nextRackPlacement(project.racks, last?.widthMm, last?.depthMm)) };
+  if (last) {
+    rack.heightRu = last.heightRu;
+    if (last.widthMm) rack.widthMm = last.widthMm;
+    if (last.depthMm) rack.depthMm = last.depthMm;
+  }
+  project.racks.push(rack);
+  return rack;
+}
+
+/** Delete a rack with its devices and their cables. The last rack can't be deleted. */
+export function deleteRack(project: Project, rackId: string): boolean {
+  if (project.racks.length <= 1 || !project.racks.some((r) => r.id === rackId)) return false;
+  for (const d of devicesInRack(project, rackId)) deleteDevice(project, d.id);
+  project.racks = project.racks.filter((r) => r.id !== rackId);
+  return true;
+}
+
+export function addTray(project: Project, points: FloorPoint[]): CableTray {
+  const tray: CableTray = {
+    id: uid('tray'),
+    name: nextTrayName(project.trays),
+    points: points.map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) })),
+    heightMm: defaultTrayHeightMm(project.racks),
+    widthMm: 300,
+  };
+  project.trays.push(tray);
+  return tray;
 }
 
 /** After replacing a device's ports (model change / reload), drop links to ports that no longer exist. */

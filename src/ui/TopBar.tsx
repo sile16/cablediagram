@@ -79,8 +79,8 @@ export function TopBar({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | nul
       scene,
       { dataUrls },
       {
-        title: `${st.project.name} — ${st.project.rack.name}`,
-        subtitle: `${st.project.view.face === 'rear' ? 'Rear' : 'Front'} view · ${st.project.rack.heightRu}U · ${st.project.devices.length} devices · ${st.project.connections.length} cables · ${new Date().toLocaleDateString()}`,
+        title: st.project.racks.length === 1 ? `${st.project.name} — ${st.project.racks[0]!.name}` : st.project.name,
+        subtitle: `${st.project.view.face === 'rear' ? 'Rear' : 'Front'} view · ${st.project.racks.length === 1 ? `${st.project.racks[0]!.heightRu}U` : `${st.project.racks.length} racks`} · ${st.project.devices.length} devices · ${st.project.connections.length} cables · ${new Date().toLocaleDateString()}`,
         legend: CATEGORIES.filter((c) => counts.has(c.id)).map((c) => ({ label: c.label, color: c.color, count: counts.get(c.id)! })),
       },
     );

@@ -7,6 +7,11 @@
  * vertically, and enters the other device's channel. Links between two devices
  * that share a channel stay inside that channel.
  *
+ * With several racks, each rack is laid out and routed on its own, then the
+ * racks are placed left to right (as seen from the chosen face). A cable to
+ * another rack runs up the gutter on the side facing that rack, over the top
+ * in an overhead lane, and down the other rack's gutter.
+ *
  * Lanes are assigned so parallel cables never overlap:
  *  - gutter lanes: interval colouring by vertical span, shortest spans innermost;
  *  - channel lanes: segments whose stub rises from the device below fill the
@@ -15,8 +20,9 @@
  *    the device above fill top-down; links spanning both devices use the middle.
  */
 
-import type { Connection, Device, PortDef, Project, RoutingStyle } from '../model/types';
-import { GAP_PAD, GUTTER_PAD, LANE_SPACING, RAIL_WIDTH, computeGeometry, type RackGeometry } from './geometry';
+import { racksInElevationOrder, rackOf } from '../model/racks';
+import type { Connection, Device, PortDef, Project, Rack, RoutingStyle, ViewSettings } from '../model/types';
+import { GAP_PAD, GUTTER_PAD, LANE_SPACING, RAIL_WIDTH, computeGeometry, type DeviceBox, type RackGeometry } from './geometry';
 
 export interface Pt {
   x: number;
@@ -35,8 +41,23 @@ export interface Route {
   labelAt: Pt;
 }
 
-export interface Scene {
+export interface RackScene {
+  rack: Rack;
   geometry: RackGeometry;
+  /** x where the device-name column ends (labels are right-aligned to it). */
+  labelX: number;
+  /** Horizontal extent of the rack's drawing, including gutters and labels. */
+  x0: number;
+  x1: number;
+}
+
+export interface Scene {
+  /** Racks left to right as drawn (reversed in the rear view, as seen from behind). */
+  racks: RackScene[];
+  /** Rack scene of each device. */
+  rackOfDevice: Map<string, RackScene>;
+  /** Device boxes across all racks. */
+  boxes: Map<string, DeviceBox>;
   routes: Route[];
   /** Ports visible on the current face, keyed "deviceId::portId", with world position. */
   ports: Map<string, { device: Device; port: PortDef; x: number; y: number }>;
@@ -67,7 +88,9 @@ interface Plan {
   a: EndInfo;
   b?: EndInfo;
   hiddenEnd?: 'a' | 'b';
-  kind: 'channel' | 'gutter' | 'stub';
+  /** 'exit': the cable leaves for another rack (a = the local end, which is `localEnd` of the connection). */
+  kind: 'channel' | 'gutter' | 'stub' | 'exit';
+  localEnd?: 'a' | 'b';
   side: Side;
   segs: Seg[];
   gutterLane: number;
@@ -114,8 +137,19 @@ export function visibleOnFace(d: Device, face: Project['view']['face']): boolean
   return d.portsFace === face;
 }
 
+/** One rack's share of the project, for routing. */
+interface RackInput {
+  heightRu: number;
+  devices: Device[];
+  /** Connections with at least one end in this rack. */
+  connections: Connection[];
+  view: ViewSettings;
+  /** Connections to other racks: the gutter side facing the other rack. */
+  exits: Map<string, Side>;
+}
+
 function planRoutes(
-  project: Project,
+  project: RackInput,
   geo: RackGeometry,
 ): { plans: Plan[]; gapLanes: number[]; gapGroups: Map<number, { above: number; mid: number; below: number }> } {
   const face = project.view.face;
@@ -126,6 +160,18 @@ function planRoutes(
 
   for (const conn of project.connections) {
     if (hidden.has(conn.category)) continue;
+    const exitSide = project.exits.get(conn.id);
+    if (exitSide) {
+      const localEnd = devById.has(conn.a.deviceId) ? 'a' : 'b';
+      const dv = devById.get(conn[localEnd].deviceId);
+      const pv = dv?.ports.find((p) => p.id === conn[localEnd].portId);
+      if (!dv || !pv || !visibleOnFace(dv, face)) continue;
+      // Leave toward the top of the rack.
+      const e = endInfo(geo, dv, pv, -Infinity);
+      if (!e) continue;
+      plans.push({ conn, a: e, kind: 'exit', localEnd, side: exitSide, segs: [], gutterLane: 0 });
+      continue;
+    }
     const da = devById.get(conn.a.deviceId);
     const db = devById.get(conn.b.deviceId);
     const pa = da?.ports.find((p) => p.id === conn.a.portId);
@@ -195,8 +241,8 @@ function planRoutes(
     const items = plans
       .filter((p) => p.side === side && p.kind !== 'channel')
       .map((p) => {
-        const lo = p.kind === 'stub' ? p.a.gap : Math.min(p.a.gap, p.b!.gap);
-        const hi = p.kind === 'stub' ? p.a.gap + 0.5 : Math.max(p.a.gap, p.b!.gap);
+        const lo = p.kind === 'exit' ? -1 : p.kind === 'stub' ? p.a.gap : Math.min(p.a.gap, p.b!.gap);
+        const hi = p.kind === 'exit' || p.kind === 'stub' ? p.a.gap + 0.5 : Math.max(p.a.gap, p.b!.gap);
         return { p, lo, hi, span: hi - lo };
       })
       .sort((x, y) => x.span - y.span || x.lo - y.lo);
@@ -306,7 +352,20 @@ function labelPoint(points: Pt[]): Pt {
   return best.at;
 }
 
-function buildRoutes(project: Project, geo: RackGeometry, plans: Plan[], gapGroups: Map<number, { above: number; mid: number; below: number }>): Route[] {
+/** The in-rack part of a cable to another rack: from the port up the gutter to the top of the rack. */
+interface ExitHalf {
+  points: Pt[];
+  localEnd: 'a' | 'b';
+  ends: EndInfo;
+}
+
+function buildRoutes(
+  project: RackInput,
+  geo: RackGeometry,
+  plans: Plan[],
+  gapGroups: Map<number, { above: number; mid: number; below: number }>,
+  halves: Map<string, ExitHalf>,
+): Route[] {
   const style = project.view.routing;
   const zeroGaps = !project.view.cableChannels;
   const yFor = (s: Seg) =>
@@ -314,8 +373,19 @@ function buildRoutes(project: Project, geo: RackGeometry, plans: Plan[], gapGrou
   const gutterX = (side: Side, lane: number) =>
     side === 'left' ? geo.rackLeft - RAIL_WIDTH - GUTTER_PAD - lane * LANE_SPACING : geo.rackRight + RAIL_WIDTH + GUTTER_PAD + lane * LANE_SPACING;
 
-  return plans.map((p) => {
+  const routes: Route[] = [];
+  for (const p of plans) {
     let points: Pt[];
+    if (p.kind === 'exit') {
+      const gx = gutterX(p.side, p.gutterLane);
+      const ya = yFor(p.segs[0]!);
+      halves.set(p.conn.id, {
+        points: dedupePoints([p.a.pt, { x: p.a.pt.x, y: ya }, { x: gx, y: ya }, { x: gx, y: geo.top }]),
+        localEnd: p.localEnd!,
+        ends: p.a,
+      });
+      continue;
+    }
     if (p.kind === 'channel') {
       const y = yFor(p.segs[0]!);
       points = [p.a.pt, { x: p.a.pt.x, y }, { x: p.b!.pt.x, y }, p.b!.pt];
@@ -347,42 +417,178 @@ function buildRoutes(project: Project, geo: RackGeometry, plans: Plan[], gapGrou
         route.b = points[0]!;
       }
     }
-    return route;
-  });
+    routes.push(route);
+  }
+  return routes;
 }
 
-/** Full scene for the current face: geometry sized to the routing lanes, plus routes. */
-export function computeScene(project: Project): Scene {
-  const first = computeGeometry(project);
-  const pass1 = planRoutes(project, first);
-  const geometry = computeGeometry(project, pass1.gapLanes);
-  const { plans, gapGroups } = planRoutes(project, geometry);
-  const routes = buildRoutes(project, geometry, plans, gapGroups);
+/** Gap between neighbouring racks in the drawing. */
+const RACK_SPACING = 260;
+/** Lowest overhead lane for cables between racks (above the rack titles). */
+const OVERHEAD_Y = -230;
 
-  const ports: Scene['ports'] = new Map();
-  for (const d of project.devices) {
-    if (!visibleOnFace(d, project.view.face)) continue;
-    const box = geometry.boxes.get(d.id);
-    if (!box) continue;
-    for (const p of d.ports) ports.set(`${d.id}::${p.id}`, { device: d, port: p, x: box.x + p.x, y: box.y + p.y });
+interface RackPass {
+  input: RackInput;
+  geometry: RackGeometry;
+  routes: Route[];
+  halves: Map<string, ExitHalf>;
+}
+
+function routeRack(input: RackInput, ox: number, lanes?: number[]): RackPass & { gapLanes: number[] } {
+  const first = computeGeometry(input, lanes, ox);
+  const pass1 = lanes ? undefined : planRoutes(input, first);
+  const geometry = pass1 ? computeGeometry(input, pass1.gapLanes, ox) : first;
+  const { plans, gapGroups, gapLanes } = planRoutes(input, geometry);
+  const halves = new Map<string, ExitHalf>();
+  const routes = buildRoutes(input, geometry, plans, gapGroups, halves);
+  return { input, geometry, routes, halves, gapLanes: pass1?.gapLanes ?? lanes ?? gapLanes };
+}
+
+/** Horizontal extent of a routed rack: gutters, routes and the device-name column. */
+function rackExtent(r: RackPass): { x0: number; x1: number; labelX: number } {
+  let minX = r.geometry.rackLeft - RAIL_WIDTH - GUTTER_PAD;
+  let maxX = r.geometry.rackRight + RAIL_WIDTH + GUTTER_PAD;
+  const pts = [...r.routes.flatMap((x) => x.points), ...[...r.halves.values()].flatMap((h) => h.points)];
+  let labelEdge = r.geometry.rackLeft - RAIL_WIDTH;
+  for (const pt of pts) {
+    minX = Math.min(minX, pt.x);
+    maxX = Math.max(maxX, pt.x);
+    labelEdge = Math.min(labelEdge, pt.x);
+  }
+  // The device-name column is drawn left of the leftmost route; reserve room for it so fit-to-view shows the labels.
+  let labelW = 0;
+  for (const d of r.input.devices) labelW = Math.max(labelW, d.name.length * 40, (d.model.length + 24) * 23);
+  minX = Math.min(minX, labelEdge - 60 - Math.min(1400, labelW));
+  return { x0: minX, x1: maxX, labelX: labelEdge - 60 };
+}
+
+/** Full scene for the current face: every rack laid out left to right, geometry sized to the routing lanes, plus routes. */
+export function computeScene(project: Project): Scene {
+  const face = project.view.face;
+  const order = racksInElevationOrder(project.racks);
+  // Seen from behind, the row is mirrored.
+  if (face === 'rear') order.reverse();
+  const pos = new Map(order.map((r, i) => [r.id, i]));
+  const devRack = new Map(project.devices.map((d) => [d.id, rackOf(project, d).id]));
+
+  const inputs: RackInput[] = order.map((rack) => ({
+    heightRu: rack.heightRu,
+    devices: project.devices.filter((d) => devRack.get(d.id) === rack.id),
+    connections: [],
+    view: project.view,
+    exits: new Map(),
+  }));
+  const cross: Connection[] = [];
+  for (const c of project.connections) {
+    const ra = devRack.get(c.a.deviceId);
+    const rb = devRack.get(c.b.deviceId);
+    if (ra === undefined || rb === undefined) continue;
+    const ia = pos.get(ra)!;
+    const ib = pos.get(rb)!;
+    inputs[ia]!.connections.push(c);
+    if (ia !== ib) {
+      inputs[ib]!.connections.push(c);
+      inputs[ia]!.exits.set(c.id, ib < ia ? 'left' : 'right');
+      inputs[ib]!.exits.set(c.id, ia < ib ? 'left' : 'right');
+      cross.push(c);
+    }
   }
 
-  let minX = geometry.rackLeft - RAIL_WIDTH - GUTTER_PAD;
-  let maxX = geometry.rackRight + RAIL_WIDTH + GUTTER_PAD;
+  // Route each rack at the origin to measure it, then place the racks side by side and route again in place.
+  const measured = inputs.map((input) => routeRack(input, 0));
+  const placed: (RackPass & { extent: ReturnType<typeof rackExtent> })[] = [];
+  let cursor = 0;
+  measured.forEach((m, i) => {
+    const e = rackExtent(m);
+    const ox = i === 0 ? 0 : cursor + RACK_SPACING - e.x0;
+    const r = routeRack(m.input, ox, m.gapLanes);
+    const extent = rackExtent(r);
+    placed.push({ ...r, extent });
+    cursor = extent.x1;
+  });
+
+  const routes: Route[] = placed.flatMap((r) => r.routes);
+
+  // Cables between racks: join the two in-rack halves with an overhead lane.
+  const style = project.view.routing;
+  const joins = cross
+    .filter((c) => !new Set(project.view.hiddenCategories).has(c.category))
+    .map((c) => {
+      const ra = placed[pos.get(devRack.get(c.a.deviceId)!)!]!;
+      const rb = placed[pos.get(devRack.get(c.b.deviceId)!)!]!;
+      const ha = ra.halves.get(c.id);
+      const hb = rb.halves.get(c.id);
+      if (!ha && !hb) return undefined;
+      // A hidden end (other rack face) stops at the top of its rack's gutter.
+      const topOf = (r: RackPass, towardX: number) => {
+        const left = towardX < r.geometry.rackLeft;
+        return { x: left ? r.geometry.rackLeft - RAIL_WIDTH - GUTTER_PAD : r.geometry.rackRight + RAIL_WIDTH + GUTTER_PAD, y: r.geometry.top };
+      };
+      const pa = ha ? ha.points[ha.points.length - 1]! : topOf(ra, hb!.points[hb!.points.length - 1]!.x);
+      const pb = hb ? hb.points[hb.points.length - 1]! : topOf(rb, pa.x);
+      return { c, ha, hb, pa, pb, lo: Math.min(pa.x, pb.x), hi: Math.max(pa.x, pb.x) };
+    })
+    .filter((j): j is NonNullable<typeof j> => !!j)
+    .sort((x, y) => x.hi - x.lo - (y.hi - y.lo) || x.lo - y.lo);
+  const laneOf = new Map<string, number>();
+  const overheadLanes = colour(joins, (j, lane) => laneOf.set(j.c.id, lane));
+  for (const j of joins) {
+    const y = OVERHEAD_Y - laneOf.get(j.c.id)! * LANE_SPACING;
+    const aPts = j.ha ? j.ha.points : [j.pa];
+    const bPts = j.hb ? [...j.hb.points].reverse() : [j.pb];
+    const points = dedupePoints([...aPts, { x: j.pa.x, y }, { x: j.pb.x, y }, ...bPts]);
+    const hiddenEnd = !j.ha ? 'a' : !j.hb ? 'b' : undefined;
+    const ends = j.ha && j.hb ? { a: j.ha.ends, b: j.hb.ends } : { a: (j.ha ?? j.hb)!.ends };
+    // Orient so points run from the connection's a end to its b end.
+    const pathPts = hiddenEnd === 'a' ? [...points].reverse() : points;
+    const route: Route = {
+      connId: j.c.id,
+      points: pathPts,
+      d: pathD(pathPts, style, ends),
+      a: points[0]!,
+      b: points[points.length - 1]!,
+      labelAt: labelPoint(points),
+    };
+    if (hiddenEnd) route.hiddenEnd = hiddenEnd;
+    routes.push(route);
+  }
+
+  const ports: Scene['ports'] = new Map();
+  const boxes = new Map<string, DeviceBox>();
+  const racks: RackScene[] = placed.map((r, i) => ({ rack: order[i]!, geometry: r.geometry, labelX: r.extent.labelX, x0: r.extent.x0, x1: r.extent.x1 }));
+  const rackOfDevice = new Map<string, RackScene>();
+  placed.forEach((r, i) => {
+    for (const d of r.input.devices) {
+      const box = r.geometry.boxes.get(d.id);
+      if (!box) continue;
+      boxes.set(d.id, box);
+      rackOfDevice.set(d.id, racks[i]!);
+      if (!visibleOnFace(d, face)) continue;
+      for (const p of d.ports) ports.set(`${d.id}::${p.id}`, { device: d, port: p, x: box.x + p.x, y: box.y + p.y });
+    }
+  });
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let bottom = 0;
+  for (const r of racks) {
+    minX = Math.min(minX, r.x0);
+    maxX = Math.max(maxX, r.x1);
+    bottom = Math.max(bottom, r.geometry.bottom);
+  }
   for (const r of routes)
     for (const pt of r.points) {
       minX = Math.min(minX, pt.x);
       maxX = Math.max(maxX, pt.x);
     }
-  // The device-name column is drawn left of the leftmost route; reserve room for it so fit-to-view shows the labels.
-  let labelW = 0;
-  for (const d of project.devices) labelW = Math.max(labelW, d.name.length * 40, (d.model.length + 24) * 23);
-  minX -= Math.min(1400, labelW + 60);
+  const top = overheadLanes ? Math.min(-160, OVERHEAD_Y - overheadLanes * LANE_SPACING) : -160;
   const margin = 220;
   return {
-    geometry,
+    racks,
+    rackOfDevice,
+    boxes,
     routes,
     ports,
-    bounds: { x: minX - margin, y: geometry.top - margin - 160, w: maxX - minX + 2 * margin, h: geometry.bottom - geometry.top + 2 * margin + 160 },
+    bounds: { x: minX - margin, y: top - margin, w: maxX - minX + 2 * margin, h: bottom - top + 2 * margin },
   };
 }

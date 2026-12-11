@@ -1,7 +1,7 @@
 import { normalizePurePorts, pureScale, type RawPurePort } from '../pure/normalize';
 import { createCatalogDevice, emptyProject } from '../model/factory';
 import { uid } from '../model/ids';
-import type { Device, Project } from '../model/types';
+import { DEFAULT_RACK_ID, type Device, type Project } from '../model/types';
 import faX70Fc from './fixtures/fa-x70r4-fc.json';
 import faX70Eth from './fixtures/fa-x70r4-eth.json';
 import faX70Shelf from './fixtures/fa-x70r4-shelf.json';
@@ -27,7 +27,7 @@ export const FIXTURES = {
   'fb-s200r2-xfm': fbSXfm,
 } as unknown as Record<string, Fixture>;
 
-export function pureFromFixture(key: keyof typeof FIXTURES, name: string, ru: number): Device {
+export function pureFromFixture(key: keyof typeof FIXTURES, name: string, ru: number, rackId: string = DEFAULT_RACK_ID): Device {
   const f = FIXTURES[key]!;
   const [w, h] = f.image_size as [number, number];
   const model = (f.config.model_str ?? new URLSearchParams(f.query).get('model') ?? '').toLowerCase();
@@ -39,6 +39,7 @@ export function pureFromFixture(key: keyof typeof FIXTURES, name: string, ru: nu
     role: 'array',
     kind: 'pure',
     model,
+    rackId,
     ru,
     heightRu: f.config.ru,
     width: Math.round(w * scale),

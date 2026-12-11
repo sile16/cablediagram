@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { autoCable } from './autocable';
 import { validateConnection, validateProject } from './validate';
 import { standardProject } from '../test/helpers';
+import { createCatalogDevice } from '../model/factory';
+import { newRack } from '../model/racks';
 
 function cabled() {
   const p = standardProject();
@@ -69,5 +71,19 @@ describe('validateProject', () => {
       .join('\n');
     expect(msgs).toMatch(/overlaps/);
     expect(msgs).toMatch(/used more than once/);
+  });
+});
+
+describe('multiple racks', () => {
+  it('checks rack units per rack and flags racks that overlap on the floor', () => {
+    const p = standardProject();
+    const r2 = { ...newRack('Rack 2'), x: p.racks[0]!.x + 600 };
+    p.racks.push(r2);
+    // Same U as a device in rack 1, but in rack 2: no overlap.
+    const sw = createCatalogDevice('eth-48x25g-8x100g', 'SPINE', 42, 'data', r2.id);
+    p.devices.push(sw);
+    expect(validateProject(p).filter((i) => /overlap/.test(i.message))).toEqual([]);
+    r2.x = p.racks[0]!.x + 300;
+    expect(validateProject(p).some((i) => i.message === 'Rack 1 and Rack 2 overlap on the floor plan.')).toBe(true);
   });
 });

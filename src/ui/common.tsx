@@ -28,7 +28,9 @@ type IconName =
   | 'wand'
   | 'flip'
   | 'panelLeft'
-  | 'panelRight';
+  | 'panelRight'
+  | 'rotate'
+  | 'tray';
 
 const PATHS: Record<IconName, string> = {
   undo: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
@@ -59,6 +61,8 @@ const PATHS: Record<IconName, string> = {
   flip: 'M12 3v18M16 7l4 5-4 5M8 7l-4 5 4 5',
   panelLeft: 'M3 4h18v16H3zM9 4v16',
   panelRight: 'M3 4h18v16H3zM15 4v16',
+  rotate: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5',
+  tray: 'M3 8v8h18V8M3 12h18M7 8v8M12 8v8M17 8v8',
 };
 
 export function Icon({ name, size = 16, color = 'currentColor', title }: { name: IconName; size?: number; color?: string; title?: string }) {

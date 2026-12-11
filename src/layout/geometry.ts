@@ -9,7 +9,7 @@
  * the number of routing lanes the router needs.
  */
 
-import { RACK_WIDTH, RU_HEIGHT, type Device, type Project } from '../model/types';
+import { RACK_WIDTH, RU_HEIGHT, type Device, type ViewSettings } from '../model/types';
 
 export const RAIL_WIDTH = 150;
 export const LANE_SPACING = 22;
@@ -42,6 +42,8 @@ export interface DeviceBox {
 }
 
 export interface RackGeometry {
+  /** x offset of this rack in the drawing (racks are laid out left to right). */
+  ox: number;
   slots: Slot[];
   gaps: Gap[];
   boxes: Map<string, DeviceBox>;
@@ -54,11 +56,19 @@ export interface RackGeometry {
   ruMarks: { ru: number; y: number }[];
 }
 
+export interface GeometryInput {
+  heightRu: number;
+  /** Devices in this rack. */
+  devices: Device[];
+  view: Pick<ViewSettings, 'cableChannels' | 'collapseEmpty'>;
+}
+
 /**
  * @param gapLanes routing lanes needed per gap (index = gap index); omitted on the first pass.
+ * @param ox x offset of the rack in the drawing.
  */
-export function computeGeometry(project: Project, gapLanes?: number[]): RackGeometry {
-  const { heightRu } = project.rack;
+export function computeGeometry(project: GeometryInput, gapLanes?: number[], ox = 0): RackGeometry {
+  const { heightRu } = project;
   const { cableChannels, collapseEmpty } = project.view;
 
   // Map each U to its device (first device wins; overlaps are reported by validation).
@@ -115,7 +125,7 @@ export function computeGeometry(project: Project, gapLanes?: number[]): RackGeom
     if (s.kind === 'device' && s.deviceId) {
       const d = project.devices.find((x) => x.id === s.deviceId)!;
       const w = d.width || RACK_WIDTH;
-      boxes.set(d.id, { x: (RACK_WIDTH - w) / 2, y, w, h, slot: i });
+      boxes.set(d.id, { x: ox + (RACK_WIDTH - w) / 2, y, w, h, slot: i });
     }
     y += h;
   });
@@ -124,11 +134,11 @@ export function computeGeometry(project: Project, gapLanes?: number[]): RackGeom
   y += lastGap;
 
   // Some Pure images (e.g. //XL) are slightly wider than a standard faceplate; widen the opening to fit.
-  let rackLeft = 0;
-  let rackRight = RACK_WIDTH;
+  let rackLeft = ox;
+  let rackRight = ox + RACK_WIDTH;
   for (const b of boxes.values()) {
     rackLeft = Math.min(rackLeft, b.x);
     rackRight = Math.max(rackRight, b.x + b.w);
   }
-  return { slots, gaps, boxes, rackLeft, rackRight, top: 0, bottom: y, ruMarks };
+  return { ox, slots, gaps, boxes, rackLeft, rackRight, top: 0, bottom: y, ruMarks };
 }

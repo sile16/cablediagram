@@ -1588,3 +1588,77 @@ table.grid td.wrap {
   text-align: center;
   padding: 24px;
 }
+
+/* ---------------------------------------------------------------- floor plan */
+
+.floorplan {
+  position: absolute;
+  inset: 0;
+}
+
+.floor-canvas {
+  background: #f4f5f8;
+}
+
+.floor-toolbar {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  box-shadow: 0 2px 8px rgba(20, 30, 50, 0.08);
+}
+
+.floor-scale {
+  position: absolute;
+  right: 60px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.floor-scale .bar {
+  height: 6px;
+  border: 2px solid #4a5361;
+  border-top: 0;
+}
+
+/* Devices panel grouped by rack */
+.rack-group + .rack-group {
+  margin-top: 14px;
+}
+
+.rack-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.rack-header:hover,
+.rack-header.selected {
+  border-color: var(--accent, #fe5000);
+}
+
+.rack-empty {
+  padding: 4px 8px 8px;
+}

@@ -1,10 +1,14 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { devicesInRack } from './model/racks';
+import type { RackRotation } from './model/types';
+import { deleteRack } from './state/operations';
 import { downloadText, FILE_EXTENSION, safeFilename, serializeProject } from './state/persistence';
 import { makeEditableCopy } from './state/session';
 import { store, useStore, type MainView } from './state/store';
 import { Icon, Spinner } from './ui/common';
 import { DevicesPanel } from './ui/DevicesPanel';
 import { DiagramCanvas } from './ui/diagram/DiagramCanvas';
+import { FloorPlan } from './ui/floor/FloorPlan';
 import { useIssues } from './ui/hooks';
 import { Inspector } from './ui/Inspector';
 import { LayersPanel } from './ui/LayersPanel';
@@ -51,6 +55,7 @@ export default function App() {
   const errors = issues.filter((i) => i.severity === 'error').length;
   const tabs: { id: MainView; label: string; badge?: React.ReactNode }[] = [
     { id: 'diagram', label: 'Rack diagram' },
+    { id: 'floor', label: 'Floor plan' },
     { id: '3d', label: '3D model' },
     { id: 'portmap', label: 'Port map' },
     { id: 'bom', label: 'Bill of materials' },
@@ -180,6 +185,7 @@ export default function App() {
               )}
             </>
           )}
+          {mainView === 'floor' && <FloorPlan />}
           {mainView === '3d' &&
             (hasDevices ? (
               <Suspense
@@ -276,7 +282,7 @@ function useKeyboardShortcuts() {
         case 'Backspace': {
           // Only when the diagram, a table or nothing in particular has focus — not a tab or button.
           const target = e.target as HTMLElement;
-          if (target !== document.body && !target.closest('[data-testid="diagram"], .table-wrap, [role="listbox"]')) break;
+          if (target !== document.body && !target.closest('[data-testid="diagram"], [data-testid="floorplan"], .table-wrap, [role="listbox"]')) break;
           const sel = s.selection;
           if (sel?.type === 'connection') {
             s.commit((p) => void (p.connections = p.connections.filter((c) => c.id !== sel.id)));
@@ -289,6 +295,17 @@ function useKeyboardShortcuts() {
             });
             s.select(null);
             if (d) s.toast('info', `Deleted ${d.name}. Undo with Ctrl/⌘+Z.`);
+          } else if (sel?.type === 'tray') {
+            s.commit((p) => void (p.trays = p.trays.filter((t) => t.id !== sel.id)));
+            s.select(null);
+          } else if (sel?.type === 'rack') {
+            const r = s.project.racks.find((x) => x.id === sel.id);
+            const n = devicesInRack(s.project, sel.id).length;
+            if (!r || s.project.racks.length < 2) break;
+            if (n && !window.confirm(`Delete ${r.name} with its ${n} device(s) and their cables?`)) break;
+            s.commit((p) => void deleteRack(p, sel.id));
+            s.select(null);
+            s.toast('info', `Deleted ${r.name}. Undo with Ctrl/⌘+Z.`);
           }
           e.preventDefault();
           break;
@@ -302,9 +319,19 @@ function useKeyboardShortcuts() {
           s.setTool('connect');
           break;
         case 'r':
-        case 'R':
+        case 'R': {
+          const sel = s.selection;
+          if (s.mainView === 'floor') {
+            if (sel?.type === 'rack')
+              s.commit((p) => {
+                const r = p.racks.find((x) => x.id === sel.id);
+                if (r) r.rotation = ((r.rotation + 90) % 360) as RackRotation;
+              });
+            break;
+          }
           s.setView({ face: s.project.view.face === 'rear' ? 'front' : 'rear' });
           break;
+        }
         case 'f':
         case 'F':
           s.requestFit();

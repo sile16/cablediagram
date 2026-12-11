@@ -81,6 +81,8 @@ export interface Device {
   kind: 'pure' | 'catalog';
   /** Catalog model id for catalog devices; Pure model string for Pure devices. */
   model: string;
+  /** The rack the device is in (Rack.id). */
+  rackId: string;
   /** Lowest rack unit the device occupies (1 = bottom of rack). */
   ru: number;
   /** Height in rack units. */
@@ -138,16 +140,23 @@ export interface ViewSettings {
   hiddenCategories: CategoryId[];
   showPortLabels: boolean;
   showCableLabels: boolean;
-  /** Layout revision the settings were saved under (see persistence upgradeView). */
-  rev?: number;
 }
 
+/** Bumped whenever the saved project shape changes. Files with another version are refused. */
+export const PROJECT_VERSION = 2;
+
 export interface Project {
-  version: 1;
+  /** 2 = multiple racks + cable trays. Version 1 files (one `rack`) are upgraded on load. */
+  version: 2;
   id: string;
   name: string;
   notes: string;
-  rack: Rack;
+  /** At least one rack. Devices refer to their rack by id. */
+  racks: Rack[];
+  /** Overhead cable trays on the floor plan. */
+  trays: CableTray[];
+  /** Extra length added to every routed cable for service loops / dressing, in metres. Default 0.5. */
+  cableSlackM?: number;
   devices: Device[];
   connections: Connection[];
   view: ViewSettings;
@@ -156,14 +165,39 @@ export interface Project {
   updatedAt: string;
 }
 
+export const DEFAULT_RACK_ID = 'rack_1';
+
+/** Clockwise rotation on the floor plan. 0 = the rack front faces "down" the plan (+y). */
+export type RackRotation = 0 | 90 | 180 | 270;
+
+/** A point on the floor plan, in mm. x to the right, y down the plan. */
+export interface FloorPoint {
+  x: number;
+  y: number;
+}
+
 export interface Rack {
+  id: string;
   name: string;
   heightRu: number;
   /** Cabinet outer width and depth in mm (3D model and cable lengths). Defaults: 600 × 1200. */
   widthMm?: number;
   depthMm?: number;
-  /** Extra length added to every routed cable for service loops / dressing, in metres. Default 0.5. */
-  cableSlackM?: number;
+  /** Floor-plan position of the cabinet centre, in mm. */
+  x: number;
+  y: number;
+  rotation: RackRotation;
+}
+
+/** An overhead cable tray: a path on the floor plan at a height above the floor. */
+export interface CableTray {
+  id: string;
+  name: string;
+  /** At least two points. */
+  points: FloorPoint[];
+  /** Height of the tray bottom above the floor, in mm. */
+  heightMm: number;
+  widthMm: number;
 }
 
 export type DataMedia = 'sr-optics' | 'lr-optics' | 'bidi' | 'dac' | 'aoc';
@@ -206,5 +240,4 @@ export const DEFAULT_VIEW: ViewSettings = {
   hiddenCategories: [],
   showPortLabels: false,
   showCableLabels: false,
-  rev: 2,
 };

@@ -3,30 +3,40 @@
  *
  * A link carries the whole project in its URL fragment (never sent to a server):
  *
- *   #s=2z.<base64url(deflate-raw(json))>        edit link: opens an editable copy
- *   #view&s=2z.<...>                            view-only link
+ *   #s=3z.<base64url(deflate-raw(json))>        edit link: opens an editable copy
+ *   #view&s=3z.<...>                            view-only link
  *
- * "2" is the packed-format version, the next letter the codec: `z` = deflate-raw
+ * "3" is the packed-format version, the next letter the codec: `z` = deflate-raw
  * + base64url (CompressionStream), `l` = lz-string (fallback for browsers
- * without CompressionStream). The packed JSON (format 2) keeps everything,
+ * without CompressionStream). Links of other versions are refused. The packed
+ * JSON keeps everything,
  * including Pure port lists, so a link opens without calling purerackdiagram for
  * ports. It stays compact by:
  *  - dropping catalog port lists that regenerate identically from the model,
  *  - storing ports as rows against a shared key table,
- *  - referring to devices by index and re-creating device / connection ids,
+ *  - referring to racks and devices by index and re-creating their ids,
  *  - storing view settings and auto-cabling options as a diff against the
  *    format's frozen defaults (not the app's current defaults, so a link means
  *    the same thing after defaults change).
  * Fields this module doesn't know about are carried in `x` objects, so newer
  * model fields survive a round trip.
- *
- * Legacy `#p=` links (lz-string JSON without Pure ports) are still read.
  */
 
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from 'lz-string';
 import { catalogModel, layoutCatalogModel } from '../catalog/devices';
-import { RACK_WIDTH, type Connection, type Device, type Endpoint, type PortDef, type Project, type PureSource } from '../model/types';
-import { decodeShare, parseProject, ProjectFormatError } from './persistence';
+import {
+  PROJECT_VERSION,
+  RACK_WIDTH,
+  type CableTray,
+  type Connection,
+  type Device,
+  type Endpoint,
+  type PortDef,
+  type Project,
+  type PureSource,
+  type Rack,
+} from '../model/types';
+import { parseProject, ProjectFormatError } from './persistence';
 
 export type ShareMode = 'edit' | 'view';
 export type ShareCodec = 'deflate' | 'lz';
@@ -43,11 +53,11 @@ export function formatLinkSize(chars: number): string {
 /** Guard against decompression bombs in hostile links. */
 const MAX_JSON_CHARS = 20_000_000;
 
-const FORMAT = 2;
+const FORMAT = 3;
 const DAMAGED = 'The share link is incomplete or damaged. Ask for a new link, or for the project file.';
 
-// Frozen bases for format 2: never change these, add a new format instead.
-const V2_VIEW_BASE: Record<string, unknown> = {
+// Frozen bases for this format: never change these, bump FORMAT instead.
+const VIEW_BASE: Record<string, unknown> = {
   face: 'rear',
   routing: 'orthogonal',
   cableChannels: false,
@@ -55,9 +65,8 @@ const V2_VIEW_BASE: Record<string, unknown> = {
   hiddenCategories: [],
   showPortLabels: false,
   showCableLabels: false,
-  rev: 2,
 };
-const V2_AUTO_BASE: Record<string, unknown> = {
+const AUTO_BASE: Record<string, unknown> = {
   mgmtPerController: 1,
   fcPortsPerController: 0,
   ethPortsPerController: 0,
@@ -70,7 +79,7 @@ const V2_AUTO_BASE: Record<string, unknown> = {
   copper: 'cat6',
 };
 
-// ---------------------------------------------------------------- packed format 2
+// ---------------------------------------------------------------- packed format
 
 type Extra = Record<string, unknown>;
 
@@ -79,8 +88,9 @@ interface PackedProject {
   i?: string;
   n: string;
   o?: string;
-  /** [name, height in RU, other rack fields (width, depth, cable slack…)?] */
-  r: [string, number, Extra?];
+  r: PackedRack[];
+  /** Cable trays: [name, height mm, width mm, flat point list x0,y0,x1,y1…, extra?] */
+  t?: PackedTray[];
   u?: string;
   w?: Extra;
   ao?: Extra;
@@ -91,7 +101,13 @@ interface PackedProject {
   x?: Extra;
 }
 
+/** [name, height in RU, floor x, floor y, rotation (0 = none), extra (width, depth…)?] */
+type PackedRack = [string, number, number, number, (number | 0)?, Extra?];
+type PackedTray = [string, number, number, number[], Extra?];
+
 interface PackedDevice {
+  /** Rack index (absent = 0). */
+  a?: number;
   n: string;
   r: string;
   m: string;
@@ -114,11 +130,12 @@ type PackedEndpoint = [number, string, string | 0, (number | 0)?, Extra?];
 /** [a, b, cable, category, auto (1/0), fabric (0 = none), extra?] */
 type PackedConnection = [PackedEndpoint, PackedEndpoint, string, string, (0 | 1)?, (string | 0)?, Extra?];
 
-const PROJECT_KEYS = new Set(['version', 'id', 'name', 'notes', 'rack', 'updatedAt', 'view', 'autoOptions', 'devices', 'connections']);
-const DEVICE_KEYS = new Set(['id', 'name', 'role', 'kind', 'model', 'ru', 'heightRu', 'width', 'portsFace', 'ports', 'portLabels', 'pure']);
+const PROJECT_KEYS = new Set(['version', 'id', 'name', 'notes', 'racks', 'trays', 'updatedAt', 'view', 'autoOptions', 'devices', 'connections']);
+const DEVICE_KEYS = new Set(['id', 'name', 'role', 'kind', 'model', 'rackId', 'ru', 'heightRu', 'width', 'portsFace', 'ports', 'portLabels', 'pure']);
 const CONN_KEYS = new Set(['id', 'a', 'b', 'cable', 'category', 'auto', 'fabric']);
 const ENDPOINT_KEYS = new Set(['deviceId', 'portId', 'optic', 'lane']);
-const RACK_KEYS = new Set(['name', 'heightRu']);
+const RACK_KEYS = new Set(['id', 'name', 'heightRu', 'x', 'y', 'rotation']);
+const TRAY_KEYS = new Set(['id', 'name', 'points', 'heightMm', 'widthMm']);
 
 function rest(obj: object, known: Set<string>): Extra | undefined {
   let out: Extra | undefined;
@@ -162,9 +179,10 @@ function catalogRegen(d: Device): { ports: boolean; width: boolean; height: bool
   return { ports: same(d.ports, l.ports), width: d.width === l.width, height: d.heightRu === m.heightRu };
 }
 
-/** Pack a project into the compact format-2 object (pure, no I/O). */
+/** Pack a project into the compact share object (pure, no I/O). */
 export function packProject(p: Project): PackedProject {
   const devIndex = new Map(p.devices.map((d, i) => [d.id, i]));
+  const rackIndex = new Map(p.racks.map((r, i) => [r.id, i]));
 
   // Shared column table for every embedded port list. `id` is stored as 0 when it equals the name.
   const portKeys: string[] = ['id', 'name'];
@@ -191,6 +209,8 @@ export function packProject(p: Project): PackedProject {
 
   const devices = p.devices.map((d): PackedDevice => {
     const out: PackedDevice = { n: d.name, r: d.role, m: d.model, u: d.ru };
+    const a = rackIndex.get(d.rackId) ?? 0;
+    if (a) out.a = a;
     if (d.kind !== 'catalog') out.k = d.kind === 'pure' ? 'p' : d.kind;
     const regen = catalogRegen(d);
     if (!regen.height) out.h = d.heightRu;
@@ -220,20 +240,29 @@ export function packProject(p: Project): PackedProject {
       ),
     );
 
-  const rack = rest(p.rack, RACK_KEYS);
+  const racks = p.racks.map((r): PackedRack =>
+    trimTrailing<PackedRack>([r.name, r.heightRu, r.x, r.y, r.rotation || 0, rest(r, RACK_KEYS)], (v) => v === undefined || v === 0),
+  );
   const out: PackedProject = {
     v: FORMAT,
     n: p.name,
-    r: rack ? [p.rack.name, p.rack.heightRu, rack] : [p.rack.name, p.rack.heightRu],
+    r: racks,
     d: devices,
     c: connections,
   };
+  if (p.trays.length)
+    out.t = p.trays.map((t): PackedTray => {
+      const x = rest(t, TRAY_KEYS);
+      const row: PackedTray = [t.name, t.heightMm, t.widthMm, t.points.flatMap((q) => [q.x, q.y])];
+      if (x) row.push(x);
+      return row;
+    });
   if (p.id) out.i = p.id;
   if (p.notes) out.o = p.notes;
   if (p.updatedAt) out.u = p.updatedAt;
-  const w = diff(p.view, V2_VIEW_BASE);
+  const w = diff(p.view, VIEW_BASE);
   if (w) out.w = w;
-  const ao = diff(p.autoOptions, V2_AUTO_BASE);
+  const ao = diff(p.autoOptions, AUTO_BASE);
   if (ao) out.ao = ao;
   if (portKeys.length > 2 || devices.some((d) => d.p)) out.pk = portKeys;
   const x = rest(p, PROJECT_KEYS);
@@ -246,7 +275,7 @@ function need(ok: unknown): asserts ok {
   if (!ok) throw new ProjectFormatError(DAMAGED);
 }
 
-/** Unpack a format-2 object into a validated Project. Throws ProjectFormatError. */
+/** Unpack a share object into a validated Project. Throws ProjectFormatError. */
 export function unpackProject(value: unknown): Project {
   need(isObj(value) && value.v === FORMAT && Array.isArray(value.d) && Array.isArray(value.c) && Array.isArray(value.r));
   const v = value as unknown as PackedProject;
@@ -266,11 +295,29 @@ export function unpackProject(value: unknown): Project {
       return port as unknown as PortDef;
     });
 
+  const racks = v.r.map((pr, i): Rack => {
+    need(Array.isArray(pr) && typeof pr[0] === 'string' && typeof pr[1] === 'number' && typeof pr[2] === 'number' && typeof pr[3] === 'number');
+    const [name, heightRu, x, y, rotation, extra] = pr;
+    return { ...(isObj(extra) ? extra : {}), id: `rack_s${i.toString(36)}`, name, heightRu, x, y, rotation: (rotation || 0) as Rack['rotation'] };
+  });
+  need(racks.length > 0);
+
+  const trays = (Array.isArray(v.t) ? v.t : []).map((pt, i): CableTray => {
+    need(Array.isArray(pt) && typeof pt[0] === 'string' && Array.isArray(pt[3]));
+    const [name, heightMm, widthMm, flat, extra] = pt;
+    const points = [];
+    for (let k = 0; k + 1 < flat.length; k += 2) points.push({ x: flat[k]!, y: flat[k + 1]! });
+    return { ...(isObj(extra) ? extra : {}), id: `tray_s${i.toString(36)}`, name, heightMm, widthMm, points };
+  });
+
   const devices = v.d.map((pd, i): Device => {
     need(isObj(pd) && typeof pd.n === 'string' && typeof pd.m === 'string' && typeof pd.u === 'number');
+    const rack = racks[typeof pd.a === 'number' ? pd.a : 0];
+    need(rack);
     const d: Device = {
       ...(isObj(pd.x) ? pd.x : {}),
       id: `dev_s${i.toString(36)}`,
+      rackId: rack.id,
       name: pd.n,
       role: pd.r as Device['role'],
       kind: (pd.k === undefined ? 'catalog' : pd.k === 'p' ? 'pure' : pd.k) as Device['kind'],
@@ -324,15 +371,16 @@ export function unpackProject(value: unknown): Project {
 
   return parseProject({
     ...(isObj(v.x) ? v.x : {}),
-    version: 1,
+    version: PROJECT_VERSION,
     id: typeof v.i === 'string' ? v.i : undefined,
     name: v.n,
     notes: v.o ?? '',
-    rack: { ...(isObj(v.r[2]) ? v.r[2] : {}), name: v.r[0], heightRu: v.r[1] },
+    racks,
+    trays,
     devices,
     connections,
-    view: undiff(v.w, V2_VIEW_BASE),
-    autoOptions: undiff(v.ao, V2_AUTO_BASE),
+    view: undiff(v.w, VIEW_BASE),
+    autoOptions: undiff(v.ao, AUTO_BASE),
     updatedAt: v.u,
   });
 }
@@ -403,7 +451,7 @@ function fromBase64Url(s: string): Uint8Array {
   return out;
 }
 
-/** Encode a project as a share payload, e.g. "2z.AbC...". Uses deflate when available, else lz-string. */
+/** Encode a project as a share payload, e.g. "3z.AbC...". Uses deflate when available, else lz-string. */
 export async function encodeSharePayload(p: Project, codec: ShareCodec = deflateSupported() ? 'deflate' : 'lz'): Promise<string> {
   const json = JSON.stringify(packProject(p));
   if (codec === 'deflate') {
@@ -413,13 +461,13 @@ export async function encodeSharePayload(p: Project, codec: ShareCodec = deflate
   return `${FORMAT}l.${compressToEncodedURIComponent(json)}`;
 }
 
-/** Decode a format-2 payload ("2z.…" / "2l.…"). Throws ProjectFormatError. */
+/** Decode a payload ("3z.…" / "3l.…"). Throws ProjectFormatError. */
 export async function decodeSharePayload(payload: string): Promise<Project> {
   const m = /^(\d+)([a-z])\.(.*)$/s.exec(payload);
   if (!m) throw new ProjectFormatError(DAMAGED);
   const [, version, codec, data] = m as unknown as [string, string, string, string];
   if (Number(version) > FORMAT) throw new ProjectFormatError('This share link was made by a newer version of the app. Reload the page and try again.');
-  need(Number(version) === FORMAT);
+  if (Number(version) !== FORMAT) throw new ProjectFormatError('This share link was made by an older, unsupported version of the app. Ask for a new link.');
   let json: string | null;
   if (codec === 'z') {
     if (!inflateSupported()) throw new ProjectFormatError('This browser is too old to open this share link. Please update it, or ask for the project file.');
@@ -453,8 +501,6 @@ export async function decodeSharePayload(payload: string): Promise<Project> {
 // ---------------------------------------------------------------- URLs
 
 export interface ShareLinkInfo {
-  /** 1 = legacy `#p=` (Pure ports re-fetched), 2 = full state `#s=`. */
-  format: 1 | 2;
   payload: string;
   mode: ShareMode;
 }
@@ -467,13 +513,12 @@ function safeDecode(s: string): string {
   }
 }
 
-/** Find a share link in a location hash ("#s=…", "#view&s=…", legacy "#p=…"). */
+/** Find a share link in a location hash ("#s=…", "#view&s=…"). */
 export function parseShareHash(hash: string): ShareLinkInfo | undefined {
   const parts = hash.replace(/^#/, '').split('&');
   const mode: ShareMode = parts.includes('view') ? 'view' : 'edit';
   for (const part of parts) {
-    if (part.startsWith('s=') && part.length > 2) return { format: 2, payload: safeDecode(part.slice(2)), mode };
-    if (part.startsWith('p=') && part.length > 2) return { format: 1, payload: part.slice(2), mode };
+    if (part.startsWith('s=') && part.length > 2) return { payload: safeDecode(part.slice(2)), mode };
   }
   return undefined;
 }
@@ -481,7 +526,7 @@ export function parseShareHash(hash: string): ShareLinkInfo | undefined {
 /** Decode a share link found by parseShareHash. Throws ProjectFormatError. */
 export async function decodeShareLink(info: ShareLinkInfo): Promise<Project> {
   try {
-    return info.format === 1 ? decodeShare(info.payload) : await decodeSharePayload(info.payload);
+    return await decodeSharePayload(info.payload);
   } catch (e) {
     throw e instanceof ProjectFormatError ? e : new ProjectFormatError(DAMAGED, { cause: e });
   }

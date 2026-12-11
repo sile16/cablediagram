@@ -8,7 +8,9 @@ import { buildPortMap, portTypeLabel } from '../../export/portmap';
 import { RAIL_WIDTH, type RackGeometry } from '../../layout/geometry';
 import type { Route } from '../../layout/router';
 import { isRangeFree } from '../../model/rack';
-import { RU_HEIGHT, type Connection, type Device, type PortDef } from '../../model/types';
+import { devicesInRack } from '../../model/racks';
+import type { RackScene, Scene } from '../../layout/router';
+import { RACK_WIDTH, RU_HEIGHT, type Connection, type Device, type PortDef } from '../../model/types';
 import { connectionsAt, createConnection, moveEndpoint, moveTargetState, type PortState } from '../../state/operations';
 import { store, useStore } from '../../state/store';
 import { Icon } from '../common';
@@ -38,6 +40,8 @@ type Drag =
       startY: number;
       anchorRu: number;
       targetRu: number;
+      /** Rack under the pointer: devices can be dragged between racks. */
+      targetRackId: string;
       moved: boolean;
       startClientX: number;
       startClientY: number;
@@ -74,6 +78,17 @@ function ruAtY(geo: RackGeometry, y: number): number {
     if (dBot < best.d) best = { d: dBot, ru: s.bottomRu };
   }
   return best.ru;
+}
+
+/** The rack drawn under a world-x coordinate (nearest one between racks). */
+function rackSceneAt(scene: Scene, x: number): RackScene {
+  let best = scene.racks[0]!;
+  let bestD = Infinity;
+  for (const r of scene.racks) {
+    const d = x < r.x0 ? r.x0 - x : x > r.x1 ? x - r.x1 : 0;
+    if (d < bestD) [best, bestD] = [r, d];
+  }
+  return best;
 }
 
 /** World y of the top edge of a rack unit (for drop ghosts). */
@@ -195,7 +210,8 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
     const port = el?.closest('[data-port-key]')?.getAttribute('data-port-key');
     const conn = el?.closest('[data-conn-id]')?.getAttribute('data-conn-id');
     const device = el?.closest('[data-device-id]')?.getAttribute('data-device-id');
-    return { handle, port, conn, device };
+    const rack = el?.closest('[data-rack-id]')?.getAttribute('data-rack-id');
+    return { handle, port, conn, device, rack };
   };
 
   const parsePortKey = (k: string) => {
@@ -273,13 +289,15 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
       const p = parsePortKey(t.port);
       const dev = devById.get(p.deviceId)!;
       const w = toWorld(e.clientX, e.clientY);
-      const anchorRu = dev.ru + dev.heightRu - ruAtY(scene.geometry, w.y);
+      const own = scene.rackOfDevice.get(dev.id)!;
+      const anchorRu = dev.ru + dev.heightRu - ruAtY(own.geometry, w.y);
       setDrag({
         kind: 'device',
         deviceId: dev.id,
         startY: e.clientY,
         anchorRu,
         targetRu: dev.ru,
+        targetRackId: own.rack.id,
         moved: false,
         startClientX: e.clientX,
         startClientY: e.clientY,
@@ -299,7 +317,8 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
     if (t.device) {
       const dev = devById.get(t.device)!;
       const w = toWorld(e.clientX, e.clientY);
-      const ruUnder = ruAtY(scene.geometry, w.y);
+      const own = scene.rackOfDevice.get(dev.id)!;
+      const ruUnder = ruAtY(own.geometry, w.y);
       const anchorRu = dev.ru + dev.heightRu - ruUnder; // offset from device top in RU
       setDrag({
         kind: 'device',
@@ -307,11 +326,17 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
         startY: e.clientY,
         anchorRu,
         targetRu: dev.ru,
+        targetRackId: own.rack.id,
         moved: false,
         startClientX: e.clientX,
         startClientY: e.clientY,
       });
       store.getState().select({ type: 'device', id: dev.id });
+      return;
+    }
+    if (t.rack) {
+      const id = t.rack;
+      setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, orig: xf, moved: false, onClick: () => store.getState().select({ type: 'rack', id }) });
       return;
     }
     setDrag({ kind: 'pan', startX: e.clientX, startY: e.clientY, orig: xf, moved: false });
@@ -331,11 +356,12 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
       const moved = drag.moved || Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY) > 5;
       const dev = devById.get(drag.deviceId)!;
       const w = toWorld(e.clientX, e.clientY);
-      const ruUnder = ruAtY(scene.geometry, w.y);
+      const target = rackSceneAt(scene, w.x);
+      const ruUnder = ruAtY(target.geometry, w.y);
       const top = Math.round(ruUnder + drag.anchorRu - 0.5);
-      const targetRu = Math.max(1, Math.min(project.rack.heightRu - dev.heightRu + 1, top - dev.heightRu + 1));
+      const targetRu = Math.max(1, Math.min(target.rack.heightRu - dev.heightRu + 1, top - dev.heightRu + 1));
       if (moved && !drag.moved && drag.port) store.getState().select({ type: 'device', id: dev.id });
-      setDrag({ ...drag, moved, targetRu });
+      setDrag({ ...drag, moved, targetRu, targetRackId: target.rack.id });
     } else if (drag.kind === 'endpoint') {
       const w = toWorld(e.clientX, e.clientY);
       const el = document.elementFromPoint(e.clientX, e.clientY);
@@ -359,15 +385,22 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
       else store.getState().select({ type: 'port', ...d.port });
     } else if (d.kind === 'device' && d.moved) {
       const dev = devById.get(d.deviceId)!;
-      if (d.targetRu !== dev.ru) {
-        if (isRangeFree(project.devices, d.targetRu, dev.heightRu, project.rack.heightRu, dev.id)) {
+      const target = project.racks.find((r) => r.id === d.targetRackId) ?? project.racks[0]!;
+      const ownRack = scene.rackOfDevice.get(dev.id)?.rack.id;
+      if (d.targetRu !== dev.ru || target.id !== ownRack) {
+        if (isRangeFree(devicesInRack(project, target.id), d.targetRu, dev.heightRu, target.heightRu, dev.id)) {
           store.getState().commit((p) => {
-            p.devices.find((x) => x.id === dev.id)!.ru = d.targetRu;
+            const x = p.devices.find((y) => y.id === dev.id)!;
+            x.ru = d.targetRu;
+            x.rackId = target.id;
           });
         } else {
           store
             .getState()
-            .toast('error', `U${d.targetRu}${dev.heightRu > 1 ? `–U${d.targetRu + dev.heightRu - 1}` : ''} is occupied. Drop the device on free rack units.`);
+            .toast(
+              'error',
+              `U${d.targetRu}${dev.heightRu > 1 ? `–U${d.targetRu + dev.heightRu - 1}` : ''}${project.racks.length > 1 ? ` in ${target.name}` : ''} is occupied. Drop the device on free rack units.`,
+            );
         }
       }
     } else if (d.kind === 'endpoint') {
@@ -467,21 +500,26 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
     return [...routes].sort((a, b) => Number(a.connId === emphasised) - Number(b.connId === emphasised));
   }, [routes, emphasised]);
 
-  const minRouteX = useMemo(() => {
-    let m = scene.geometry.rackLeft - RAIL_WIDTH;
-    for (const r of routes) for (const p of r.points) m = Math.min(m, p.x);
-    return m;
-  }, [routes, scene.geometry.rackLeft]);
-
   const dragDev = drag?.kind === 'device' && drag.moved ? devById.get(drag.deviceId) : undefined;
   const ghost = (() => {
     if (!dragDev || drag?.kind !== 'device') return null;
     const topRu = drag.targetRu + dragDev.heightRu - 1;
-    const y = yOfRuTop(scene.geometry, topRu);
+    const target = scene.racks.find((r) => r.rack.id === drag.targetRackId) ?? scene.racks[0]!;
+    const geo = target.geometry;
+    const y = yOfRuTop(geo, topRu);
     if (y === undefined) return null;
-    const box = scene.geometry.boxes.get(dragDev.id)!;
-    const free = isRangeFree(project.devices, drag.targetRu, dragDev.heightRu, project.rack.heightRu, dragDev.id);
-    return { x: box.x, y, w: box.w, h: dragDev.heightRu * RU_HEIGHT, free, label: `U${drag.targetRu}${dragDev.heightRu > 1 ? `–U${topRu}` : ''}` };
+    const box = scene.boxes.get(dragDev.id)!;
+    const free = isRangeFree(devicesInRack(project, target.rack.id), drag.targetRu, dragDev.heightRu, target.rack.heightRu, dragDev.id);
+    const where = scene.racks.length > 1 ? `${target.rack.name} · ` : '';
+    return {
+      x: geo.ox + (RACK_WIDTH - box.w) / 2,
+      labelX: geo.rackRight + RAIL_WIDTH + 40,
+      y,
+      w: box.w,
+      h: dragDev.heightRu * RU_HEIGHT,
+      free,
+      label: `${where}U${drag.targetRu}${dragDev.heightRu > 1 ? `–U${topRu}` : ''}`,
+    };
   })();
 
   const cursorClass = drag?.kind === 'pan' && drag.moved ? 'panning' : tool === 'connect' ? 'tool-connect' : '';
@@ -499,28 +537,23 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
       }}
       data-testid="diagram"
     >
-      <svg ref={svgRef} role="img" aria-label={`${project.rack.name} ${face} cabling diagram`}>
+      <svg ref={svgRef} role="img" aria-label={`${project.name} ${face} cabling diagram`}>
         <g data-viewport transform={`translate(${xf.x},${xf.y}) scale(${xf.k})`}>
-          <RackFrame geo={scene.geometry} rackName={project.rack.name} face={face} heightRu={project.rack.heightRu} />
+          {scene.racks.map((r) => (
+            <RackFrame key={r.rack.id} rackId={r.rack.id} geo={r.geometry} rackName={r.rack.name} face={face} heightRu={r.rack.heightRu} />
+          ))}
 
           {/* device name column */}
           {project.devices.map((d) => {
-            const box = scene.geometry.boxes.get(d.id);
-            if (!box) return null;
+            const box = scene.boxes.get(d.id);
+            const minRouteX = scene.rackOfDevice.get(d.id)?.labelX;
+            if (!box || minRouteX === undefined) return null;
             return (
               <g key={`lbl-${d.id}`} data-device-id={d.id} style={{ cursor: 'pointer' }}>
-                <text
-                  x={minRouteX - 60}
-                  y={box.y + box.h / 2 + 4}
-                  fontSize={64}
-                  fontWeight={700}
-                  textAnchor="end"
-                  fill="#1b2230"
-                  fontFamily="Arial, sans-serif"
-                >
+                <text x={minRouteX} y={box.y + box.h / 2 + 4} fontSize={64} fontWeight={700} textAnchor="end" fill="#1b2230" fontFamily="Arial, sans-serif">
                   {d.name}
                 </text>
-                <text x={minRouteX - 60} y={box.y + box.h / 2 + 62} fontSize={40} textAnchor="end" fill="#5f6b7d" fontFamily="Arial, sans-serif">
+                <text x={minRouteX} y={box.y + box.h / 2 + 62} fontSize={40} textAnchor="end" fill="#5f6b7d" fontFamily="Arial, sans-serif">
                   U{d.ru}
                   {d.heightRu > 1 ? `–U${d.ru + d.heightRu - 1}` : ''} · {d.kind === 'pure' ? d.model.toUpperCase() : shortModel(d.model)}
                   {d.portsFace !== face ? ' · ports on ' + d.portsFace : ''}
@@ -530,7 +563,7 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
           })}
 
           {project.devices.map((d) => {
-            const box = scene.geometry.boxes.get(d.id);
+            const box = scene.boxes.get(d.id);
             if (!box) return null;
             return (
               <DeviceView
@@ -690,7 +723,7 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
                 strokeDasharray="10 6"
               />
               <text
-                x={scene.geometry.rackRight + RAIL_WIDTH + 40}
+                x={ghost.labelX}
                 y={ghost.y + ghost.h / 2 + 16}
                 fontSize={56}
                 fontWeight={700}

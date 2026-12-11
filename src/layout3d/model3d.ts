@@ -1,25 +1,44 @@
 /**
- * Physical 3D model of the rack and its cabling, in millimetres.
+ * Physical 3D model of the racks, cable trays and cabling, in millimetres.
  *
- * Coordinates: x runs left to right as seen from the FRONT (x = 0 is the left
- * edge of the 19" opening, x = RACK_19_MM the right edge); y runs up from the
- * bottom of U1; z runs from the front rail (z = 0) toward the rear.
+ * Two frames:
+ *  - Rack-local: x runs left to right as seen from the FRONT (x = 0 is the left
+ *    edge of the 19" opening, x = RACK_19_MM the right edge); y runs up from the
+ *    bottom of U1; z runs from the front rail (z = 0) toward the rear. Device
+ *    boxes are in this frame.
+ *  - World: x and z are the floor plan (x to the right, z = plan y, "down" the
+ *    plan); y is up from the floor. Cable routes and port positions are in this frame.
  *
- * Cable routes model how a rack is actually dressed: a cable leaves its port
+ * Cable routes model how racks are actually dressed: a cable leaves its port
  * straight out of the faceplate, runs sideways at port height to the vertical
  * cable manager on the nearer side of the rack, travels up or down it (and
  * along the side of the rack when the two ends are on different faces), then
  * comes back in to the other port. Short hops between nearby ports on the same
- * face go direct. Lengths are the routed path plus a service-loop allowance,
- * rounded up to the next standard length for the cable kind.
+ * face go direct. Between racks, a cable goes up the manager and out of the
+ * roof, up to the nearest cable tray, along the trays (shortest path), and down
+ * into the other rack the same way. Without a tray it runs straight over the
+ * top, which Issues flags. Lengths are the routed path plus a service-loop
+ * allowance, rounded up to the next standard length for the cable kind.
  *
  * Pure and React-free so it can be unit tested and reused by the port map / BOM.
  */
 
 import { cable as cableById } from '../catalog/media';
 import { maxLengthM, orderLength } from '../cabling/lengths';
-import { MM_PER_U, RACK_19_MM, deviceDepthMm, deviceMount, rackDims, type RackDims } from '../model/physical';
-import { RACK_WIDTH, RU_HEIGHT, type Connection, type Device, type Face, type PortDef, type Project } from '../model/types';
+import { FRONT_CLEARANCE_MM, MM_PER_U, RACK_19_MM, deviceDepthMm, deviceMount, rackDims, type RackDims } from '../model/physical';
+import { rackOf } from '../model/racks';
+import {
+  RACK_WIDTH,
+  RU_HEIGHT,
+  type CableTray,
+  type Connection,
+  type Device,
+  type Face,
+  type FloorPoint,
+  type PortDef,
+  type Project,
+  type Rack,
+} from '../model/types';
 
 export interface Vec3 {
   x: number;
@@ -27,8 +46,10 @@ export interface Vec3 {
   z: number;
 }
 
+/** Device box in its rack's local frame. */
 export interface Box3D {
   deviceId: string;
+  rackId: string;
   x0: number;
   x1: number;
   y0: number;
@@ -41,12 +62,14 @@ export interface Box3D {
 export interface Port3D {
   deviceId: string;
   portId: string;
+  /** World position. */
   pos: Vec3;
   face: Face;
 }
 
 export interface CableRoute3D {
   connId: string;
+  /** World points. */
   points: Vec3[];
   /** Length of the routed path. */
   routedMm: number;
@@ -59,17 +82,33 @@ export interface CableRoute3D {
   /** Needs more than the longest standard length for this cable type (e.g. a 6 m DAC). */
   tooLong: boolean;
   side: 'left' | 'right';
+  /** The two ends are in different racks. */
+  crossRack: boolean;
+  /** Horizontal run between racks outside any cable tray, in mm (0 for cables within a rack). */
+  outsideTrayMm: number;
+  /** Trays the cable runs through, in order. */
+  trayIds: string[];
 }
 
-export interface Rack3D {
+export interface RackModel3D {
+  rack: Rack;
   dims: RackDims;
+  /** z of the cable path behind the rear rails and in front of the front rails (local). */
+  channelZ: Record<Face, number>;
+  /** x of the vertical cable managers (local). */
+  channelX: Record<'left' | 'right', number>;
+  /** Height where cables leave through the roof. */
+  roofY: number;
+}
+
+export interface Model3D {
+  racks: RackModel3D[];
+  rackById: Map<string, RackModel3D>;
   boxes: Map<string, Box3D>;
   ports: Map<string, Port3D>;
   routes: CableRoute3D[];
-  /** z of the cable path behind the rear rails and in front of the front rails. */
-  channelZ: Record<Face, number>;
-  /** x of the vertical cable managers. */
-  channelX: Record<'left' | 'right', number>;
+  trays: CableTray[];
+  slackM: number;
 }
 
 const SX = RACK_19_MM / RACK_WIDTH;
@@ -80,6 +119,14 @@ const EXIT_MM = 45;
 const LANE_MM = 7;
 /** Ports this close vertically on the same face are cabled directly, not via the side managers. */
 const DIRECT_DY_MM = 3 * MM_PER_U;
+/** Cables leave a rack this far above the top of the 19" opening (through the roof). */
+const ROOF_MM = 70;
+/** Without a tray, cables between racks run this far above the taller rack. */
+const OVER_TOP_MM = 150;
+/** Cables lie on the tray floor. */
+const TRAY_FLOOR_MM = 25;
+/** A tray end this close (in plan) to another tray joins it. */
+export const TRAY_JOIN_MM = 600;
 
 export const key3d = (deviceId: string, portId: string) => `${deviceId}::${portId}`;
 
@@ -88,16 +135,29 @@ export function deviceBox(d: Device, dims: RackDims): Box3D {
   const mount = deviceMount(d);
   const z0 = mount === 'front' ? 0 : dims.railDepthMm - depth;
   const y0 = (d.ru - 1) * MM_PER_U;
-  return { deviceId: d.id, x0: 0, x1: RACK_19_MM, y0, y1: y0 + d.heightRu * MM_PER_U, z0, z1: z0 + depth };
+  return { deviceId: d.id, rackId: d.rackId, x0: 0, x1: RACK_19_MM, y0, y1: y0 + d.heightRu * MM_PER_U, z0, z1: z0 + depth };
 }
 
-/** Port position on its face. Rear images are drawn as seen from behind, so x is mirrored. */
+/** Port position on its face, rack-local. Rear images are drawn as seen from behind, so x is mirrored. */
 export function portPosition(d: Device, p: PortDef, box: Box3D): Vec3 {
   const xImg = ((RACK_WIDTH - d.width) / 2 + p.x) * SX;
   const x = d.portsFace === 'rear' ? RACK_19_MM - xImg : xImg;
   const y = box.y1 - p.y * SY;
   const z = d.portsFace === 'rear' ? box.z1 : box.z0;
   return { x, y, z };
+}
+
+/** Local z of the cabinet centre (the cabinet runs from z = −FRONT_CLEARANCE to depth − FRONT_CLEARANCE). */
+export const cabinetCenterZ = (dims: RackDims) => dims.depthMm / 2 - FRONT_CLEARANCE_MM;
+
+/** Rack-local point → world. At rotation 0 the rack front faces +z (down the plan) and local x = world x. */
+export function rackToWorld(rack: Rack, dims: RackDims, v: Vec3): Vec3 {
+  const u = v.x - RACK_19_MM / 2;
+  const w = -(v.z - cabinetCenterZ(dims));
+  const t = (rack.rotation * Math.PI) / 180;
+  const c = Math.round(Math.cos(t));
+  const s = Math.round(Math.sin(t));
+  return { x: rack.x + u * c - w * s, y: v.y, z: rack.y + u * s + w * c };
 }
 
 function dist(a: Vec3, b: Vec3): number {
@@ -128,80 +188,364 @@ export function pathLength(points: Vec3[]): number {
   return s;
 }
 
-export function computeRack3D(project: Pick<Project, 'rack' | 'devices' | 'connections'>): Rack3D {
-  const dims = rackDims(project.rack);
-  const boxes = new Map<string, Box3D>();
-  const ports = new Map<string, Port3D>();
-  for (const d of project.devices) {
-    const box = deviceBox(d, dims);
-    boxes.set(d.id, box);
-    for (const p of d.ports) ports.set(key3d(d.id, p.id), { deviceId: d.id, portId: p.id, pos: portPosition(d, p, box), face: d.portsFace });
-  }
-
+function rackModel(rack: Rack, devices: Device[], boxes: Map<string, Box3D>, slackM: number): RackModel3D {
+  const dims = rackDims(rack, slackM);
   // Horizontal cable paths run just outside the outermost faceplate on each face, inside the doors.
   let rearFace = dims.railDepthMm;
   let frontFace = 0;
-  for (const d of project.devices) {
+  for (const d of devices) {
     const b = boxes.get(d.id)!;
     if (d.portsFace === 'rear') rearFace = Math.max(rearFace, b.z1);
     else frontFace = Math.min(frontFace, b.z0);
   }
-  const rearDoor = dims.depthMm - 100 - 20;
+  const rearDoor = dims.depthMm - FRONT_CLEARANCE_MM - 20;
   const channelZ: Record<Face, number> = {
     rear: Math.min(rearFace + EXIT_MM + 20, rearDoor),
-    front: Math.max(frontFace - EXIT_MM - 20, -100 + 20),
+    front: Math.max(frontFace - EXIT_MM - 20, -FRONT_CLEARANCE_MM + 20),
   };
   // Vertical managers sit in the side space; in a narrow (600 mm) rack that's the gap beside the rails.
   const inset = Math.max(12, Math.min(dims.sideSpaceMm / 2, 70));
   const channelX = { left: -inset, right: RACK_19_MM + inset };
+  return { rack, dims, channelZ, channelX, roofY: dims.heightMm + ROOF_MM };
+}
+
+// ---------------------------------------------------------------- tray network
+
+interface TrayNode {
+  p: FloorPoint;
+  /** Height of the cable bed. */
+  y: number;
+  trayId: string;
+}
+
+interface TrayGraph {
+  nodes: TrayNode[];
+  adj: { to: number; w: number }[][];
+  /** Attach a floor point to the nearest tray: node index and plan distance. */
+  attach: (p: FloorPoint) => { node: number; distMm: number } | undefined;
+  path: (from: number, to: number) => { nodes: number[]; costMm: number } | undefined;
+}
+
+interface Seg {
+  tray: CableTray;
+  a: FloorPoint;
+  b: FloorPoint;
+  /** Split parameters along the segment. */
+  ts: number[];
+}
+
+function closestOnSeg(p: FloorPoint, a: FloorPoint, b: FloorPoint): { t: number; d: number } {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+  return { t, d: Math.hypot(a.x + t * dx - p.x, a.y + t * dy - p.y) };
+}
+
+function segIntersect(a: FloorPoint, b: FloorPoint, c: FloorPoint, d: FloorPoint): { t: number; u: number } | undefined {
+  const r = { x: b.x - a.x, y: b.y - a.y };
+  const s = { x: d.x - c.x, y: d.y - c.y };
+  const den = r.x * s.y - r.y * s.x;
+  if (Math.abs(den) < 1e-9) return undefined;
+  const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / den;
+  const u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+  return t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9 ? { t, u } : undefined;
+}
+
+const lerp = (a: FloorPoint, b: FloorPoint, t: number): FloorPoint => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+/**
+ * Graph over the tray network: tray vertices, crossings between trays and
+ * joins where a tray ends near another, plus the points where racks attach.
+ */
+export function buildTrayGraph(trays: CableTray[], attachPoints: FloorPoint[] = []): TrayGraph {
+  const segs: Seg[] = [];
+  for (const tray of trays) for (let i = 0; i + 1 < tray.points.length; i++) segs.push({ tray, a: tray.points[i]!, b: tray.points[i + 1]!, ts: [0, 1] });
+  const links: { s1: number; t1: number; s2: number; t2: number }[] = [];
+
+  // Crossings between different trays.
+  for (let i = 0; i < segs.length; i++)
+    for (let j = i + 1; j < segs.length; j++) {
+      if (segs[i]!.tray === segs[j]!.tray) continue;
+      const hit = segIntersect(segs[i]!.a, segs[i]!.b, segs[j]!.a, segs[j]!.b);
+      if (!hit) continue;
+      segs[i]!.ts.push(hit.t);
+      segs[j]!.ts.push(hit.u);
+      links.push({ s1: i, t1: hit.t, s2: j, t2: hit.u });
+    }
+  // Tray ends near another tray join it.
+  segs.forEach((s, i) => {
+    const ends: [FloorPoint, number][] = [];
+    if (s.a === s.tray.points[0]) ends.push([s.a, 0]);
+    if (s.b === s.tray.points[s.tray.points.length - 1]) ends.push([s.b, 1]);
+    for (const [p, t] of ends) {
+      let best: { j: number; t: number; d: number } | undefined;
+      segs.forEach((o, j) => {
+        if (o.tray === s.tray) return;
+        const c = closestOnSeg(p, o.a, o.b);
+        if (c.d <= TRAY_JOIN_MM && (!best || c.d < best.d)) best = { j, t: c.t, d: c.d };
+      });
+      if (best && best.d > 1e-6) {
+        segs[best.j]!.ts.push(best.t);
+        links.push({ s1: i, t1: t, s2: best.j, t2: best.t });
+      }
+    }
+  });
+  // Rack attachment points.
+  const attachAt: { s: number; t: number; d: number }[] = [];
+  for (const p of attachPoints) {
+    let best: { s: number; t: number; d: number } | undefined;
+    segs.forEach((s, i) => {
+      const c = closestOnSeg(p, s.a, s.b);
+      if (!best || c.d < best.d) best = { s: i, t: c.t, d: c.d };
+    });
+    if (best) {
+      segs[best.s]!.ts.push(best.t);
+      attachAt.push(best);
+    }
+  }
+
+  // Nodes: one per distinct point per tray.
+  const nodes: TrayNode[] = [];
+  const index = new Map<string, number>();
+  const roundT = (t: number) => Math.round(Math.max(0, Math.min(1, t)) * 1e6) / 1e6;
+  const nodeAt = (s: Seg, t: number): number => {
+    const p = lerp(s.a, s.b, roundT(t));
+    const k = `${s.tray.id}|${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+    let n = index.get(k);
+    if (n === undefined) {
+      n = nodes.length;
+      nodes.push({ p, y: s.tray.heightMm + TRAY_FLOOR_MM, trayId: s.tray.id });
+      index.set(k, n);
+    }
+    return n;
+  };
+  const adj: { to: number; w: number }[][] = [];
+  const edge = (a: number, b: number, w: number) => {
+    if (a === b) return;
+    (adj[a] ??= []).push({ to: b, w });
+    (adj[b] ??= []).push({ to: a, w });
+  };
+  const n3 = (n: number) => ({ x: nodes[n]!.p.x, y: nodes[n]!.y, z: nodes[n]!.p.y });
+  for (const s of segs) {
+    const ts = [...new Set(s.ts.map(roundT))].sort((x, y) => x - y);
+    for (let i = 0; i + 1 < ts.length; i++) {
+      const a = nodeAt(s, ts[i]!);
+      const b = nodeAt(s, ts[i + 1]!);
+      edge(a, b, dist(n3(a), n3(b)));
+    }
+  }
+  for (const l of links) {
+    const a = nodeAt(segs[l.s1]!, l.t1);
+    const b = nodeAt(segs[l.s2]!, l.t2);
+    edge(a, b, dist(n3(a), n3(b)));
+  }
+  const attachNodes = attachAt.map((a) => ({ node: nodeAt(segs[a.s]!, a.t), distMm: a.d }));
+  for (let i = 0; i < nodes.length; i++) adj[i] ??= [];
+
+  /** The attach node of the nearest pre-registered attach point (cables in a manager lane sit a few mm off it). */
+  const attach = (p: FloorPoint) => {
+    let best = -1;
+    let bestD = Infinity;
+    attachPoints.forEach((q, i) => {
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d < bestD) [best, bestD] = [i, d];
+    });
+    const a = attachNodes[best];
+    return a && bestD < 200 ? { node: a.node, distMm: a.distMm } : undefined;
+  };
+
+  const cache = new Map<number, { d: Float64Array; prev: Int32Array }>();
+  const run = (from: number) => {
+    let r = cache.get(from);
+    if (r) return r;
+    const d = new Float64Array(nodes.length).fill(Infinity);
+    const prev = new Int32Array(nodes.length).fill(-1);
+    const done = new Uint8Array(nodes.length);
+    d[from] = 0;
+    for (;;) {
+      let u = -1;
+      for (let i = 0; i < nodes.length; i++) if (!done[i] && d[i]! < Infinity && (u < 0 || d[i]! < d[u]!)) u = i;
+      if (u < 0) break;
+      done[u] = 1;
+      for (const e of adj[u]!)
+        if (d[u]! + e.w < d[e.to]!) {
+          d[e.to] = d[u]! + e.w;
+          prev[e.to] = u;
+        }
+    }
+    r = { d, prev };
+    cache.set(from, r);
+    return r;
+  };
+  const path = (from: number, to: number) => {
+    const { d, prev } = run(from);
+    if (!Number.isFinite(d[to]!)) return undefined;
+    const out: number[] = [];
+    for (let n = to; n >= 0; n = prev[n]!) out.push(n);
+    return { nodes: out.reverse(), costMm: d[to]! };
+  };
+  return { nodes, adj, attach, path };
+}
+
+// ---------------------------------------------------------------- model
+
+export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devices' | 'connections' | 'cableSlackM'>): Model3D {
+  const slackM = project.cableSlackM ?? rackDims({ heightRu: 1 }).slackM;
+  const boxes = new Map<string, Box3D>();
+  const devRack = new Map<string, Rack>();
+  for (const d of project.devices) {
+    const rack = rackOf(project, d);
+    devRack.set(d.id, rack);
+    boxes.set(d.id, { ...deviceBox(d, rackDims(rack)), rackId: rack.id });
+  }
+  const racks = project.racks.map((r) =>
+    rackModel(
+      r,
+      project.devices.filter((d) => devRack.get(d.id) === r),
+      boxes,
+      slackM,
+    ),
+  );
+  const rackById = new Map(racks.map((r) => [r.rack.id, r]));
+  const world = (rm: RackModel3D, v: Vec3) => rackToWorld(rm.rack, rm.dims, v);
+
+  const ports = new Map<string, Port3D>();
+  const localPorts = new Map<string, Vec3>();
+  for (const d of project.devices) {
+    const rm = rackById.get(devRack.get(d.id)!.id)!;
+    const box = boxes.get(d.id)!;
+    for (const p of d.ports) {
+      const local = portPosition(d, p, box);
+      localPorts.set(key3d(d.id, p.id), local);
+      ports.set(key3d(d.id, p.id), { deviceId: d.id, portId: p.id, pos: world(rm, local), face: d.portsFace });
+    }
+  }
+
+  // Where cables leave each rack's roof: per side and face. These attach to the tray network.
+  const roofExit = (rm: RackModel3D, side: 'left' | 'right', face: Face): Vec3 => world(rm, { x: rm.channelX[side], y: rm.roofY, z: rm.channelZ[face] });
+  const exits: FloorPoint[] = [];
+  for (const rm of racks)
+    for (const side of ['left', 'right'] as const)
+      for (const face of ['front', 'rear'] as const) {
+        const e = roofExit(rm, side, face);
+        exits.push({ x: e.x, y: e.z });
+      }
+  const trays = project.trays.filter((t) => t.points.length >= 2);
+  const graph = trays.length ? buildTrayGraph(trays, exits) : undefined;
 
   const devById = new Map(project.devices.map((d) => [d.id, d]));
-  const laneCount = { left: 0, right: 0 };
+  const laneCount = new Map(racks.map((r) => [r.rack.id, { left: 0, right: 0 }]));
   const routes: CableRoute3D[] = [];
 
+  interface Plan {
+    conn: Connection;
+    pa: Port3D;
+    pb: Port3D;
+    la: Vec3;
+    lb: Vec3;
+    ra: RackModel3D;
+    rb: RackModel3D;
+  }
   // Longer vertical runs take the outer lanes so short runs stay tucked in, as when dressing a rack.
+  // Cables to other racks run furthest out.
   const plans = project.connections
-    .map((conn) => {
-      const pa = ports.get(key3d(conn.a.deviceId, conn.a.portId));
-      const pb = ports.get(key3d(conn.b.deviceId, conn.b.portId));
-      return pa && pb && devById.has(conn.a.deviceId) && devById.has(conn.b.deviceId) ? { conn, pa, pb } : undefined;
+    .map((conn): Plan | undefined => {
+      const ka = key3d(conn.a.deviceId, conn.a.portId);
+      const kb = key3d(conn.b.deviceId, conn.b.portId);
+      const pa = ports.get(ka);
+      const pb = ports.get(kb);
+      if (!pa || !pb || !devById.has(conn.a.deviceId) || !devById.has(conn.b.deviceId)) return undefined;
+      const ra = rackById.get(devRack.get(conn.a.deviceId)!.id)!;
+      const rb = rackById.get(devRack.get(conn.b.deviceId)!.id)!;
+      return { conn, pa, pb, la: localPorts.get(ka)!, lb: localPorts.get(kb)!, ra, rb };
     })
-    .filter((x): x is { conn: Connection; pa: Port3D; pb: Port3D } => !!x)
-    .sort((x, y) => Math.abs(x.pa.pos.y - x.pb.pos.y) - Math.abs(y.pa.pos.y - y.pb.pos.y));
+    .filter((x): x is Plan => !!x)
+    .sort((x, y) => spanKey(x) - spanKey(y));
+  function spanKey(p: Plan) {
+    return p.ra === p.rb ? Math.abs(p.la.y - p.lb.y) : 1e9 + p.la.y;
+  }
 
-  for (const { conn, pa, pb } of plans) {
-    const side: 'left' | 'right' = (pa.pos.x + pb.pos.x) / 2 < RACK_19_MM / 2 ? 'left' : 'right';
-    const out = (p: Port3D): Vec3 => ({ ...p.pos, z: p.pos.z + (p.face === 'rear' ? EXIT_MM : -EXIT_MM) });
-    const a1 = out(pa);
-    const b1 = out(pb);
+  const out = (local: Vec3, face: Face): Vec3 => ({ ...local, z: local.z + (face === 'rear' ? EXIT_MM : -EXIT_MM) });
+  /** Lane position in a rack's side manager (local x and z offset). */
+  const takeLane = (rm: RackModel3D, side: 'left' | 'right') => {
+    const lane = laneCount.get(rm.rack.id)![side]++;
+    // Fan cables across the manager: a few across its width, then stacked in depth.
+    const perRow = Math.max(1, Math.floor(Math.max(14, rm.dims.sideSpaceMm - 20) / LANE_MM));
+    const dx = (lane % perRow) * LANE_MM * (side === 'left' ? -1 : 1);
+    const dz = Math.floor(lane / perRow) * LANE_MM;
+    return { cx: rm.channelX[side] + dx, dz };
+  };
+  /** Local path from a port up its side manager to the roof (port first). */
+  const upToRoof = (rm: RackModel3D, local: Vec3, face: Face, side: 'left' | 'right', lane?: { cx: number; dz: number }): Vec3[] => {
+    const o = out(local, face);
+    const cx = lane?.cx ?? rm.channelX[side];
+    const z = rm.channelZ[face] + (face === 'rear' ? 1 : -1) * (lane?.dz ?? 0);
+    return [local, o, { x: o.x, y: o.y, z }, { x: cx, y: o.y, z }, { x: cx, y: rm.roofY, z }];
+  };
+
+  for (const plan of plans) {
+    const { conn, pa, pb, la, lb, ra, rb } = plan;
     let points: Vec3[];
-    if (pa.face === pb.face && Math.abs(pa.pos.y - pb.pos.y) <= DIRECT_DY_MM) {
-      // Short hop on the same face: out, across, in.
-      points = [pa.pos, a1, { x: b1.x, y: a1.y, z: a1.z }, b1, pb.pos];
+    let side: 'left' | 'right';
+    let outsideTrayMm = 0;
+    let trayIds: string[] = [];
+    if (ra === rb) {
+      const rm = ra;
+      side = (la.x + lb.x) / 2 < RACK_19_MM / 2 ? 'left' : 'right';
+      const a1 = out(la, pa.face);
+      const b1 = out(lb, pb.face);
+      let local: Vec3[];
+      if (pa.face === pb.face && Math.abs(la.y - lb.y) <= DIRECT_DY_MM) {
+        // Short hop on the same face: out, across, in.
+        local = [la, a1, { x: b1.x, y: a1.y, z: a1.z }, b1, lb];
+      } else {
+        const { cx, dz } = takeLane(rm, side);
+        const za = rm.channelZ[pa.face] + (pa.face === 'rear' ? dz : -dz);
+        const zb = rm.channelZ[pb.face] + (pb.face === 'rear' ? dz : -dz);
+        local = [
+          la,
+          a1,
+          { x: a1.x, y: a1.y, z: za },
+          { x: cx, y: a1.y, z: za },
+          { x: cx, y: b1.y, z: za },
+          { x: cx, y: b1.y, z: zb },
+          { x: b1.x, y: b1.y, z: zb },
+          b1,
+          lb,
+        ];
+      }
+      points = local.map((v) => world(rm, v));
     } else {
-      const lane = laneCount[side]++;
-      // Fan cables across the manager: a few across its width, then stacked in depth.
-      const perRow = Math.max(1, Math.floor(Math.max(14, dims.sideSpaceMm - 20) / LANE_MM));
-      const dx = (lane % perRow) * LANE_MM * (side === 'left' ? -1 : 1);
-      const dz = Math.floor(lane / perRow) * LANE_MM;
-      const cx = channelX[side] + dx;
-      const za = channelZ[pa.face] + (pa.face === 'rear' ? dz : -dz);
-      const zb = channelZ[pb.face] + (pb.face === 'rear' ? dz : -dz);
-      points = [
-        pa.pos,
-        a1,
-        { x: a1.x, y: a1.y, z: za },
-        { x: cx, y: a1.y, z: za },
-        { x: cx, y: b1.y, z: za },
-        { x: cx, y: b1.y, z: zb },
-        { x: b1.x, y: b1.y, z: zb },
-        b1,
-        pb.pos,
-      ];
+      // Between racks: try each side manager at each end and keep the shortest route.
+      let best: { points: Vec3[]; len: number; sa: 'left' | 'right'; sb: 'left' | 'right'; outside: number; trays: string[] } | undefined;
+      for (const sa of ['left', 'right'] as const)
+        for (const sb of ['left', 'right'] as const) {
+          const upA = upToRoof(ra, la, pa.face, sa).map((v) => world(ra, v));
+          const upB = upToRoof(rb, lb, pb.face, sb)
+            .map((v) => world(rb, v))
+            .reverse();
+          const between = overhead(upA[upA.length - 1]!, upB[0]!);
+          const pts = [...upA, ...between.points, ...upB];
+          const len = pathLength(pts);
+          if (!best || len < best.len) best = { points: pts, len, sa, sb, outside: between.outsideMm, trays: between.trays };
+        }
+      // Re-route the winner with its manager lanes, so parallel cables don't overlap.
+      const laneA = takeLane(ra, best!.sa);
+      const laneB = takeLane(rb, best!.sb);
+      const upA = upToRoof(ra, la, pa.face, best!.sa, laneA).map((v) => world(ra, v));
+      const upB = upToRoof(rb, lb, pb.face, best!.sb, laneB)
+        .map((v) => world(rb, v))
+        .reverse();
+      const between = overhead(upA[upA.length - 1]!, upB[0]!);
+      points = [...upA, ...between.points, ...upB];
+      side = best!.sa;
+      outsideTrayMm = between.outsideMm;
+      trayIds = between.trays;
     }
     points = dedupe(points);
     const routedMm = pathLength(points);
-    const neededM = routedMm / 1000 + dims.slackM;
+    const neededM = routedMm / 1000 + slackM;
     const c = cableById(conn.cable);
     const ol = c ? orderLength(c.kind, neededM, maxLengthM(c)) : { lengthM: Math.ceil(neededM), tooLong: false };
     const override = conn.lengthM !== undefined && conn.lengthM > 0;
@@ -214,15 +558,51 @@ export function computeRack3D(project: Pick<Project, 'rack' | 'devices' | 'conne
       override,
       tooLong: override ? conn.lengthM! < neededM - 1e-9 : ol.tooLong,
       side,
+      crossRack: ra !== rb,
+      outsideTrayMm,
+      trayIds,
     });
   }
+
+  /** World path between two roof exits: via the trays when connected, else straight over the top. */
+  function overhead(a: Vec3, b: Vec3): { points: Vec3[]; outsideMm: number; trays: string[] } {
+    const direct = () => {
+      const y = Math.max(...racks.map((r) => r.roofY)) + OVER_TOP_MM;
+      return {
+        points: [
+          { ...a, y },
+          { ...b, y },
+        ],
+        outsideMm: Math.hypot(a.x - b.x, a.z - b.z),
+        trays: [],
+      };
+    };
+    if (!graph) return direct();
+    const ea = graph.attach({ x: a.x, y: a.z });
+    const eb = graph.attach({ x: b.x, y: b.z });
+    if (!ea || !eb) return direct();
+    const route = graph.path(ea.node, eb.node);
+    if (!route) return direct();
+    const n = (i: number) => graph.nodes[i]!;
+    const first = n(route.nodes[0]!);
+    const last = n(route.nodes[route.nodes.length - 1]!);
+    const points: Vec3[] = [
+      { x: a.x, y: first.y, z: a.z },
+      ...route.nodes.map((i) => ({ x: n(i).p.x, y: n(i).y, z: n(i).p.y })),
+      { x: b.x, y: last.y, z: b.z },
+    ];
+    const trays: string[] = [];
+    for (const i of route.nodes) if (trays[trays.length - 1] !== n(i).trayId) trays.push(n(i).trayId);
+    return { points, outsideMm: ea.distMm + eb.distMm, trays };
+  }
+
   // Keep the project's connection order for consumers.
   const order = new Map(project.connections.map((c, i) => [c.id, i]));
   routes.sort((x, y) => order.get(x.connId)! - order.get(y.connId)!);
-  return { dims, boxes, ports, routes, channelZ, channelX };
+  return { racks, rackById, boxes, ports, routes, trays, slackM };
 }
 
 /** Lengths keyed by connection id, for the port map, BOM and issues. */
-export function cableLengths(project: Pick<Project, 'rack' | 'devices' | 'connections'>): Map<string, CableRoute3D> {
-  return new Map(computeRack3D(project).routes.map((r) => [r.connId, r]));
+export function cableLengths(project: Pick<Project, 'racks' | 'trays' | 'devices' | 'connections' | 'cableSlackM'>): Map<string, CableRoute3D> {
+  return new Map(computeModel3D(project).routes.map((r) => [r.connId, r]));
 }

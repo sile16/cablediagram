@@ -11,7 +11,7 @@ const initial = store.getState();
 beforeEach(() => {
   store.setState(initial, true);
   shareUrl.mockReset();
-  shareUrl.mockImplementation(async (_p, mode) => `https://example.test/app/${mode === 'view' ? '#view&s=' : '#s='}2z.${'a'.repeat(1500)}`);
+  shareUrl.mockImplementation(async (_p, mode) => `https://example.test/app/${mode === 'view' ? '#view&s=' : '#s='}3z.${'a'.repeat(1500)}`);
 });
 
 afterEach(() => {
@@ -23,11 +23,11 @@ describe('ShareDialog', () => {
   it('shows an edit link by default and a view-only link on request, with its size', async () => {
     render(<ShareDialog onClose={() => undefined} />);
     const input = (await screen.findByTestId('share-link')) as HTMLInputElement;
-    expect(input.value).toContain('#s=2z.');
+    expect(input.value).toContain('#s=3z.');
     expect(screen.getByTestId('share-size').textContent).toBe('Link size: 1.5 KB');
 
     fireEvent.click(screen.getByRole('radio', { name: 'View only' }));
-    await vi.waitFor(() => expect((screen.getByTestId('share-link') as HTMLInputElement).value).toContain('#view&s=2z.'));
+    await vi.waitFor(() => expect((screen.getByTestId('share-link') as HTMLInputElement).value).toContain('#view&s=3z.'));
     expect(shareUrl).toHaveBeenCalledTimes(2);
   });
 
@@ -44,7 +44,7 @@ describe('ShareDialog', () => {
     await screen.findByTestId('share-link');
     fireEvent.click(screen.getByTestId('share-copy'));
     await screen.findByText('Copied');
-    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('#s=2z.'));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('#s=3z.'));
   });
 
   it('selects the link when the clipboard is blocked', async () => {
@@ -58,7 +58,7 @@ describe('ShareDialog', () => {
   });
 
   it('offers the project file instead of a link that is too long', async () => {
-    shareUrl.mockResolvedValue(`https://example.test/#s=2z.${'a'.repeat(40_000)}`);
+    shareUrl.mockResolvedValue(`https://example.test/#s=3z.${'a'.repeat(40_000)}`);
     render(<ShareDialog onClose={() => undefined} />);
     expect((await screen.findByTestId('share-too-large')).textContent).toMatch(/too large to share as a link \(39\.1 KB; links are limited to 32 KB\)/);
     expect(screen.queryByTestId('share-link')).toBeNull();
@@ -66,7 +66,7 @@ describe('ShareDialog', () => {
   });
 
   it('warns about long links that some apps may truncate', async () => {
-    shareUrl.mockResolvedValue(`https://example.test/#s=2z.${'a'.repeat(10_000)}`);
+    shareUrl.mockResolvedValue(`https://example.test/#s=3z.${'a'.repeat(10_000)}`);
     render(<ShareDialog onClose={() => undefined} />);
     await screen.findByTestId('share-link');
     expect(screen.getByText(/This is a long link/)).toBeTruthy();

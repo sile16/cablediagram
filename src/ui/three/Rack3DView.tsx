@@ -8,7 +8,7 @@ import { cable as cableById } from '../../catalog/media';
 import { formatLength } from '../../cabling/lengths';
 import { portDisplayName, resolveEndpoint } from '../../cabling/validate';
 import { buildPortMap } from '../../export/portmap';
-import { computeRack3D, type CableRoute3D } from '../../layout3d/model3d';
+import { computeModel3D, type CableRoute3D } from '../../layout3d/model3d';
 import { RACK_SIZE_PRESETS, rackDims } from '../../model/physical';
 import { RACK_WIDTH, RU_HEIGHT, type Device, type Project } from '../../model/types';
 import { downloadBlob, safeFilename } from '../../state/persistence';
@@ -64,7 +64,7 @@ export default function Rack3DView() {
   const [hover, setHover] = useState<{ connId: string; x: number; y: number } | null>(null);
   const [supported] = useState(webglAvailable);
 
-  const model = useMemo(() => computeRack3D(project), [project]);
+  const model = useMemo(() => computeModel3D(project), [project]);
   const routeById = useMemo(() => new Map(model.routes.map((r) => [r.connId, r])), [model]);
   const cableIds = useMemo(() => new Map(buildPortMap(project).map((r) => [r.connId, r.cableId])), [project]);
 
@@ -98,10 +98,7 @@ export default function Rack3DView() {
     const back = new THREE.DirectionalLight(0xffffff, 0.9);
     back.position.set(-1500, 2000, -3000);
     scene.add(back);
-    const grid = new THREE.GridHelper(6000, 30, 0xc9ced6, 0xdde1e7);
-    grid.position.y = -40;
-    scene.add(grid);
-    const camera = new THREE.PerspectiveCamera(35, 1, 10, 40000);
+    const camera = new THREE.PerspectiveCamera(35, 1, 10, 200000);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.12;
@@ -255,21 +252,18 @@ export default function Rack3DView() {
     );
   };
 
-  const dims = rackDims(project.rack);
+  const dims = rackDims(project.racks[0]!);
   const preset = RACK_SIZE_PRESETS.find((r) => r.widthMm === dims.widthMm && r.depthMm === dims.depthMm);
+  const rackLabel =
+    project.racks.length === 1
+      ? `${project.racks[0]!.heightRu}U · ${preset?.label ?? `${dims.widthMm} × ${dims.depthMm} mm`}`
+      : `${project.racks.length} racks · ${project.trays.length} tray${project.trays.length === 1 ? '' : 's'}`;
   const visibleRoutes = model.routes.filter((r) => {
     const c = project.connections.find((x) => x.id === r.connId);
     return c && !hiddenCategories.includes(c.category);
   });
 
-  const summary = (
-    <LengthSummary
-      project={project}
-      routes={visibleRoutes}
-      rackLabel={preset?.label ?? `${dims.widthMm} × ${dims.depthMm} mm`}
-      heightRu={project.rack.heightRu}
-    />
-  );
+  const summary = <LengthSummary project={project} routes={visibleRoutes} rackLabel={rackLabel} />;
   if (!supported) {
     return (
       <div className="rack3d" data-testid="rack3d">
@@ -352,7 +346,7 @@ function aimCamera(camera: THREE.PerspectiveCamera, controls: OrbitControls, bui
   controls.update();
 }
 
-function LengthSummary({ project, routes, rackLabel, heightRu }: { project: Project; routes: CableRoute3D[]; rackLabel: string; heightRu: number }) {
+function LengthSummary({ project, routes, rackLabel }: { project: Project; routes: CableRoute3D[]; rackLabel: string }) {
   const byKind = new Map<string, { count: number; total: number }>();
   let total = 0;
   let warnings = 0;
@@ -367,12 +361,11 @@ function LengthSummary({ project, routes, rackLabel, heightRu }: { project: Proj
     if (r.tooLong) warnings++;
   }
   const longest = routes.reduce<CableRoute3D | undefined>((a, b) => (!a || b.neededM > a.neededM ? b : a), undefined);
+  const between = routes.filter((r) => r.crossRack).length;
   const KIND: Record<string, string> = { copper: 'Copper', fiber: 'Fiber', dac: 'DAC', aoc: 'AOC', sas: 'SAS', other: 'Other' };
   return (
     <div className="rack3d-summary" data-testid="rack3d-summary">
-      <div className="title">
-        {heightRu}U · {rackLabel}
-      </div>
+      <div className="title">{rackLabel}</div>
       <div className="big">
         {routes.length} cables · {formatLength(Math.round(total * 10) / 10)}
       </div>
@@ -385,6 +378,12 @@ function LengthSummary({ project, routes, rackLabel, heightRu }: { project: Proj
             </dd>
           </div>
         ))}
+        {between > 0 && (
+          <div className="kv-row">
+            <dt>Between racks</dt>
+            <dd>{between}</dd>
+          </div>
+        )}
         {longest && (
           <div className="kv-row">
             <dt>Longest run</dt>

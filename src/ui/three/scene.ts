@@ -1,15 +1,18 @@
 /**
- * Builds a three.js scene of the rack from the physical model (layout3d/model3d).
- * World units are millimetres. Mapping from the rack model: three.x = x − 19"/2
- * (centred), three.y = y, three.z = −z, so the rack FRONT faces +z.
+ * Builds a three.js scene of the racks, trays and cables from the physical
+ * model (layout3d/model3d). Units are millimetres. Cables and trays are in
+ * world coordinates (three.x = floor x, three.y = up, three.z = floor-plan y).
+ * Each rack is a group placed and rotated on the floor; inside it, rack-local
+ * points map to three.x = x − 19"/2, three.y = y, three.z = −z, so a rack FRONT
+ * faces +z before rotation.
  */
 
 import * as THREE from 'three';
 import { category } from '../../catalog/categories';
 import { cable as cableById } from '../../catalog/media';
-import type { CableRoute3D, Rack3D, Vec3 } from '../../layout3d/model3d';
+import { rackToWorld, type CableRoute3D, type Model3D, type RackModel3D, type Vec3 } from '../../layout3d/model3d';
 import { FRONT_CLEARANCE_MM, MM_PER_U, RACK_19_MM } from '../../model/physical';
-import type { CategoryId, Connection, Project } from '../../model/types';
+import type { CableTray, CategoryId, Connection, Project } from '../../model/types';
 
 export interface FaceTextures {
   front?: string;
@@ -26,14 +29,15 @@ export interface BuiltScene {
   group: THREE.Group;
   /** Cable meshes, with userData.connId. */
   cables: THREE.Mesh[];
-  /** Centre of the rack, for camera targeting. */
+  /** Centre of the populated space, for camera targeting. */
   center: THREE.Vector3;
   size: THREE.Vector3;
   dispose: () => void;
 }
 
 const HALF = RACK_19_MM / 2;
-export const toThree = (v: Vec3) => new THREE.Vector3(v.x - HALF, v.y, -v.z);
+/** World point → three. */
+export const toThree = (v: Vec3) => new THREE.Vector3(v.x, v.y, v.z);
 
 const CABLE_RADIUS: Record<string, number> = { fiber: 1.6, copper: 2.6, dac: 2.4, aoc: 2.0, sas: 2.6 };
 const BEND_MM = 22;
@@ -83,98 +87,24 @@ function textCanvas(text: string, opts: { font?: number; color?: string; bg?: st
   return c;
 }
 
-export function buildScene(project: Project, model: Rack3D, faces: Map<string, FaceTextures>, opts: SceneOptions, onTexture: () => void): BuiltScene {
+type Track = <T extends { dispose: () => void }>(x: T) => T;
+
+export function buildScene(project: Project, model: Model3D, faces: Map<string, FaceTextures>, opts: SceneOptions, onTexture: () => void): BuiltScene {
   const group = new THREE.Group();
   const disposables: { dispose: () => void }[] = [];
-  const track = <T extends { dispose: () => void }>(x: T): T => {
+  const track: Track = (x) => {
     disposables.push(x);
     return x;
   };
   const loader = new THREE.TextureLoader();
-  const { dims } = model;
-  const H = dims.heightMm;
-  const zFront = FRONT_CLEARANCE_MM; // three z of the front door plane (rack z = -100)
-  const zRear = -(dims.depthMm - FRONT_CLEARANCE_MM);
-  const outerHalfW = dims.widthMm / 2;
-
-  // ---- Cabinet: frame edges, posts, optional translucent panels.
-  const frameMat = track(new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.7, metalness: 0.4 }));
-  const post = track(new THREE.BoxGeometry(40, H + 80, 40));
-  for (const x of [-outerHalfW + 20, outerHalfW - 20]) {
-    for (const z of [zFront - 20, zRear + 20]) {
-      const m = new THREE.Mesh(post, frameMat);
-      m.position.set(x, H / 2, z);
-      group.add(m);
-    }
-  }
-  const beamW = track(new THREE.BoxGeometry(dims.widthMm, 40, 40));
-  const beamD = track(new THREE.BoxGeometry(40, 40, dims.depthMm));
-  for (const y of [-20, H + 20]) {
-    for (const z of [zFront - 20, zRear + 20]) {
-      const m = new THREE.Mesh(beamW, frameMat);
-      m.position.set(0, y, z);
-      group.add(m);
-    }
-    for (const x of [-outerHalfW + 20, outerHalfW - 20]) {
-      const m = new THREE.Mesh(beamD, frameMat);
-      m.position.set(x, y, (zFront + zRear) / 2);
-      group.add(m);
-    }
-  }
-  // Mounting rails with U numbers on the front-left and rear-right (left as seen from behind).
-  const railMat = track(new THREE.MeshStandardMaterial({ color: 0x5b6573, roughness: 0.5, metalness: 0.6 }));
-  const rail = track(new THREE.BoxGeometry(16, H, 4));
-  for (const z of [0, -dims.railDepthMm]) {
-    for (const x of [-HALF - 8, HALF + 8]) {
-      const m = new THREE.Mesh(rail, railMat);
-      m.position.set(x, H / 2, z);
-      group.add(m);
-    }
-  }
-  const ruCanvas = document.createElement('canvas');
-  ruCanvas.width = 64;
-  ruCanvas.height = Math.min(16384, project.rack.heightRu * 48);
-  {
-    const ctx = ruCanvas.getContext('2d')!;
-    const step = ruCanvas.height / project.rack.heightRu;
-    ctx.fillStyle = '#e8ebef';
-    ctx.font = `600 ${Math.floor(step * 0.55)}px Arial, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (let u = 1; u <= project.rack.heightRu; u++) ctx.fillText(String(u), 32, ruCanvas.height - (u - 0.5) * step);
-  }
-  const ruTex = track(new THREE.CanvasTexture(ruCanvas));
-  ruTex.colorSpace = THREE.SRGBColorSpace;
-  const ruMat = track(new THREE.MeshBasicMaterial({ map: ruTex, transparent: true }));
-  const ruGeo = track(new THREE.PlaneGeometry(16, H));
-  const ruFront = new THREE.Mesh(ruGeo, ruMat);
-  ruFront.position.set(-HALF - 8, H / 2, 2.2);
-  group.add(ruFront);
-  const ruRear = new THREE.Mesh(ruGeo, ruMat);
-  ruRear.rotation.y = Math.PI;
-  ruRear.position.set(HALF + 8, H / 2, -dims.railDepthMm - 2.2);
-  group.add(ruRear);
-
-  if (opts.showPanels) {
-    const panelMat = track(
+  const mats = {
+    frame: track(new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.7, metalness: 0.4 })),
+    rail: track(new THREE.MeshStandardMaterial({ color: 0x5b6573, roughness: 0.5, metalness: 0.6 })),
+    side: track(new THREE.MeshStandardMaterial({ color: 0x3a3f47, roughness: 0.6, metalness: 0.5 })),
+    panel: track(
       new THREE.MeshStandardMaterial({ color: 0x9aa4b2, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, roughness: 0.9 }),
-    );
-    const side = track(new THREE.PlaneGeometry(dims.depthMm, H + 80));
-    for (const x of [-outerHalfW, outerHalfW]) {
-      const m = new THREE.Mesh(side, panelMat);
-      m.rotation.y = Math.PI / 2;
-      m.position.set(x, H / 2, (zFront + zRear) / 2);
-      group.add(m);
-    }
-    const top = track(new THREE.PlaneGeometry(dims.widthMm, dims.depthMm));
-    const t = new THREE.Mesh(top, panelMat);
-    t.rotation.x = Math.PI / 2;
-    t.position.set(0, H + 40, (zFront + zRear) / 2);
-    group.add(t);
-  }
-
-  // ---- Devices
-  const sideMat = track(new THREE.MeshStandardMaterial({ color: 0x3a3f47, roughness: 0.6, metalness: 0.5 }));
+    ),
+  };
   const faceMaterial = (url: string | undefined, fallback: number) => {
     const mat = track(new THREE.MeshStandardMaterial({ color: url ? 0xffffff : fallback, roughness: 0.55, metalness: 0.2 }));
     if (url) {
@@ -197,37 +127,45 @@ export function buildScene(project: Project, model: Rack3D, faces: Map<string, F
     }
     return mat;
   };
-  const labelSprites: THREE.Sprite[] = [];
-  for (const d of project.devices) {
-    const box = model.boxes.get(d.id);
-    if (!box) continue;
-    const w = box.x1 - box.x0;
-    const h = box.y1 - box.y0;
-    const depth = box.z1 - box.z0;
-    const geo = track(new THREE.BoxGeometry(w, h - 0.6, depth));
-    const tex = faces.get(d.id) ?? {};
-    // BoxGeometry material order: +x, -x, +y, -y, +z (front), -z (rear).
-    const mats = [sideMat, sideMat, sideMat, sideMat, faceMaterial(tex.front, 0x2b2f36), faceMaterial(tex.rear, 0x2b2f36)];
-    const mesh = new THREE.Mesh(geo, mats);
-    mesh.position.set(0, (box.y0 + box.y1) / 2, -(box.z0 + box.z1) / 2);
-    mesh.userData.deviceId = d.id;
-    group.add(mesh);
 
-    if (opts.showLabels) {
-      const canvas = textCanvas(d.name, { bg: 'rgba(255,255,255,0.92)', color: '#1d2530' });
-      const t = track(new THREE.CanvasTexture(canvas));
-      t.colorSpace = THREE.SRGBColorSpace;
-      const mat = track(new THREE.SpriteMaterial({ map: t, depthTest: false }));
-      const s = new THREE.Sprite(mat);
-      const sh = 26;
-      s.scale.set((sh * canvas.width) / canvas.height, sh, 1);
-      s.center.set(1, 0.5);
-      s.position.set(-outerHalfW - 30, (box.y0 + box.y1) / 2, zFront - 10);
-      s.renderOrder = 10;
-      labelSprites.push(s);
-      group.add(s);
-    }
+  // ---- Racks, each in its own group placed on the floor.
+  const devicesByRack = new Map<string, Project['devices']>();
+  for (const d of project.devices) {
+    const id = model.boxes.get(d.id)?.rackId;
+    if (id) devicesByRack.set(id, [...(devicesByRack.get(id) ?? []), d]);
   }
+  for (const rm of model.racks) {
+    const rg = new THREE.Group();
+    const origin = rackToWorld(rm.rack, rm.dims, { x: HALF, y: 0, z: 0 });
+    rg.position.set(origin.x, 0, origin.z);
+    rg.rotation.y = (-rm.rack.rotation * Math.PI) / 180;
+    buildCabinet(rg, rm, mats, track, opts.showPanels, model.racks.length > 1 && opts.showLabels);
+    for (const d of devicesByRack.get(rm.rack.id) ?? []) {
+      const box = model.boxes.get(d.id)!;
+      const w = box.x1 - box.x0;
+      const h = box.y1 - box.y0;
+      const depth = box.z1 - box.z0;
+      const geo = track(new THREE.BoxGeometry(w, h - 0.6, depth));
+      const tex = faces.get(d.id) ?? {};
+      // BoxGeometry material order: +x, -x, +y, -y, +z (front), -z (rear).
+      const m = [mats.side, mats.side, mats.side, mats.side, faceMaterial(tex.front, 0x2b2f36), faceMaterial(tex.rear, 0x2b2f36)];
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.position.set(0, (box.y0 + box.y1) / 2, -(box.z0 + box.z1) / 2);
+      mesh.userData.deviceId = d.id;
+      rg.add(mesh);
+      if (opts.showLabels) {
+        const sprite = labelSprite(d.name, track, 26, 'rgba(255,255,255,0.92)');
+        sprite.center.set(1, 0.5);
+        sprite.position.set(-rm.dims.widthMm / 2 - 30, (box.y0 + box.y1) / 2, FRONT_CLEARANCE_MM - 10);
+        rg.add(sprite);
+      }
+    }
+    group.add(rg);
+  }
+
+  // ---- Cable trays
+  const trayMat = track(new THREE.MeshStandardMaterial({ color: 0x9da6b3, roughness: 0.55, metalness: 0.55, side: THREE.DoubleSide }));
+  for (const t of model.trays) buildTray(group, t, trayMat, track, opts.showLabels);
 
   // ---- Cables
   const hidden = new Set(opts.hiddenCategories);
@@ -240,18 +178,49 @@ export function buildScene(project: Project, model: Rack3D, faces: Map<string, F
   }
   for (const c of cables) group.add(c);
 
-  // Frame the populated part of the rack (at least 12U), not empty space.
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const b of model.boxes.values()) {
-    lo = Math.min(lo, b.y0);
-    hi = Math.max(hi, b.y1);
+  // ---- Floor: 600 mm tiles under everything.
+  const bounds = new THREE.Box3();
+  for (const rm of model.racks) {
+    for (const z of [-FRONT_CLEARANCE_MM, rm.dims.depthMm - FRONT_CLEARANCE_MM]) {
+      for (const sx of [-1, 1]) {
+        const w = rackToWorld(rm.rack, rm.dims, { x: HALF + (sx * rm.dims.widthMm) / 2, y: 0, z });
+        bounds.expandByPoint(new THREE.Vector3(w.x, 0, w.z));
+      }
+    }
+    bounds.expandByPoint(new THREE.Vector3(rm.rack.x, rm.dims.heightMm + 80, rm.rack.y));
   }
-  if (!Number.isFinite(lo)) [lo, hi] = [0, H];
-  const span = Math.max(hi - lo, 12 * MM_PER_U);
-  const mid = Math.min(Math.max((lo + hi) / 2, span / 2), H - span / 2);
-  const center = new THREE.Vector3(0, mid, (zFront + zRear) / 2);
-  const size = new THREE.Vector3(dims.widthMm + 700, span + 200, dims.depthMm);
+  for (const t of model.trays) for (const q of t.points) bounds.expandByPoint(new THREE.Vector3(q.x, t.heightMm, q.y));
+  if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-300, 0, -600), new THREE.Vector3(300, 2000, 600));
+  const tile = 600;
+  const span = Math.ceil((Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) + 3000) / tile / 2) * 2 * tile;
+  const grid = new THREE.GridHelper(span, span / tile, 0xc9ced6, 0xdde1e7);
+  grid.position.set(Math.round((bounds.min.x + bounds.max.x) / 2 / tile) * tile, -40, Math.round((bounds.min.z + bounds.max.z) / 2 / tile) * tile);
+  track(grid.geometry);
+  track(grid.material as THREE.Material);
+  group.add(grid);
+
+  // Camera framing: with one rack, the populated part of it (at least 12U); otherwise everything.
+  let center: THREE.Vector3;
+  let size: THREE.Vector3;
+  if (model.racks.length === 1) {
+    const rm = model.racks[0]!;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const b of model.boxes.values()) {
+      lo = Math.min(lo, b.y0);
+      hi = Math.max(hi, b.y1);
+    }
+    const H = rm.dims.heightMm;
+    if (!Number.isFinite(lo)) [lo, hi] = [0, H];
+    const spanY = Math.max(hi - lo, 12 * MM_PER_U);
+    const mid = Math.min(Math.max((lo + hi) / 2, spanY / 2), H - spanY / 2);
+    center = new THREE.Vector3(rm.rack.x, mid, rm.rack.y);
+    const turned = rm.rack.rotation === 90 || rm.rack.rotation === 270;
+    size = new THREE.Vector3((turned ? rm.dims.depthMm : rm.dims.widthMm) + 700, spanY + 200, turned ? rm.dims.widthMm : rm.dims.depthMm);
+  } else {
+    center = bounds.getCenter(new THREE.Vector3());
+    size = bounds.getSize(new THREE.Vector3()).add(new THREE.Vector3(700, 200, 300));
+  }
   return {
     group,
     cables,
@@ -263,7 +232,146 @@ export function buildScene(project: Project, model: Rack3D, faces: Map<string, F
   };
 }
 
-function cableMesh(r: CableRoute3D, conn: Connection, track: <T extends { dispose: () => void }>(x: T) => T): THREE.Mesh {
+function labelSprite(text: string, track: Track, height: number, bg: string): THREE.Sprite {
+  const canvas = textCanvas(text, { bg, color: '#1d2530' });
+  const t = track(new THREE.CanvasTexture(canvas));
+  t.colorSpace = THREE.SRGBColorSpace;
+  const mat = track(new THREE.SpriteMaterial({ map: t, depthTest: false }));
+  const s = new THREE.Sprite(mat);
+  s.scale.set((height * canvas.width) / canvas.height, height, 1);
+  s.renderOrder = 10;
+  return s;
+}
+
+/** Frame, rails, U numbers and optional panels of one rack, in its local frame. */
+function buildCabinet(
+  rg: THREE.Group,
+  rm: RackModel3D,
+  mats: { frame: THREE.Material; rail: THREE.Material; panel: THREE.Material },
+  track: Track,
+  showPanels: boolean,
+  showName: boolean,
+) {
+  const { dims, rack } = rm;
+  const H = dims.heightMm;
+  const zFront = FRONT_CLEARANCE_MM; // three z of the front door plane (rack z = -100)
+  const zRear = -(dims.depthMm - FRONT_CLEARANCE_MM);
+  const outerHalfW = dims.widthMm / 2;
+  const post = track(new THREE.BoxGeometry(40, H + 80, 40));
+  for (const x of [-outerHalfW + 20, outerHalfW - 20]) {
+    for (const z of [zFront - 20, zRear + 20]) {
+      const m = new THREE.Mesh(post, mats.frame);
+      m.position.set(x, H / 2, z);
+      rg.add(m);
+    }
+  }
+  const beamW = track(new THREE.BoxGeometry(dims.widthMm, 40, 40));
+  const beamD = track(new THREE.BoxGeometry(40, 40, dims.depthMm));
+  for (const y of [-20, H + 20]) {
+    for (const z of [zFront - 20, zRear + 20]) {
+      const m = new THREE.Mesh(beamW, mats.frame);
+      m.position.set(0, y, z);
+      rg.add(m);
+    }
+    for (const x of [-outerHalfW + 20, outerHalfW - 20]) {
+      const m = new THREE.Mesh(beamD, mats.frame);
+      m.position.set(x, y, (zFront + zRear) / 2);
+      rg.add(m);
+    }
+  }
+  // Mounting rails with U numbers on the front-left and rear-right (left as seen from behind).
+  const rail = track(new THREE.BoxGeometry(16, H, 4));
+  for (const z of [0, -dims.railDepthMm]) {
+    for (const x of [-HALF - 8, HALF + 8]) {
+      const m = new THREE.Mesh(rail, mats.rail);
+      m.position.set(x, H / 2, z);
+      rg.add(m);
+    }
+  }
+  const ruCanvas = document.createElement('canvas');
+  ruCanvas.width = 64;
+  ruCanvas.height = Math.min(16384, rack.heightRu * 48);
+  {
+    const ctx = ruCanvas.getContext('2d')!;
+    const step = ruCanvas.height / rack.heightRu;
+    ctx.fillStyle = '#e8ebef';
+    ctx.font = `600 ${Math.floor(step * 0.55)}px Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let u = 1; u <= rack.heightRu; u++) ctx.fillText(String(u), 32, ruCanvas.height - (u - 0.5) * step);
+  }
+  const ruTex = track(new THREE.CanvasTexture(ruCanvas));
+  ruTex.colorSpace = THREE.SRGBColorSpace;
+  const ruMat = track(new THREE.MeshBasicMaterial({ map: ruTex, transparent: true }));
+  const ruGeo = track(new THREE.PlaneGeometry(16, H));
+  const ruFront = new THREE.Mesh(ruGeo, ruMat);
+  ruFront.position.set(-HALF - 8, H / 2, 2.2);
+  rg.add(ruFront);
+  const ruRear = new THREE.Mesh(ruGeo, ruMat);
+  ruRear.rotation.y = Math.PI;
+  ruRear.position.set(HALF + 8, H / 2, -dims.railDepthMm - 2.2);
+  rg.add(ruRear);
+
+  if (showPanels) {
+    const side = track(new THREE.PlaneGeometry(dims.depthMm, H + 80));
+    for (const x of [-outerHalfW, outerHalfW]) {
+      const m = new THREE.Mesh(side, mats.panel);
+      m.rotation.y = Math.PI / 2;
+      m.position.set(x, H / 2, (zFront + zRear) / 2);
+      rg.add(m);
+    }
+    const top = track(new THREE.PlaneGeometry(dims.widthMm, dims.depthMm));
+    const t = new THREE.Mesh(top, mats.panel);
+    t.rotation.x = Math.PI / 2;
+    t.position.set(0, H + 40, (zFront + zRear) / 2);
+    rg.add(t);
+  }
+  if (showName) {
+    const s = labelSprite(rack.name, track, 70, 'rgba(255,255,255,0.95)');
+    s.position.set(0, H + 160, (zFront + zRear) / 2);
+    rg.add(s);
+  }
+}
+
+/** A ladder-style tray: floor plate and two side rails per segment, with corner plates. */
+function buildTray(group: THREE.Group, t: CableTray, mat: THREE.Material, track: Track, showName: boolean) {
+  const RAIL_H = 60;
+  for (let i = 1; i < t.points.length; i++) {
+    const a = t.points[i - 1]!;
+    const b = t.points[i]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < 1) continue;
+    const seg = new THREE.Group();
+    seg.position.set((a.x + b.x) / 2, t.heightMm, (a.y + b.y) / 2);
+    seg.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x);
+    const floor = new THREE.Mesh(track(new THREE.BoxGeometry(len, 4, t.widthMm)), mat);
+    floor.position.y = -2;
+    seg.add(floor);
+    const railGeo = track(new THREE.BoxGeometry(len, RAIL_H, 4));
+    for (const sz of [-1, 1]) {
+      const r = new THREE.Mesh(railGeo, mat);
+      r.position.set(0, RAIL_H / 2 - 4, (sz * t.widthMm) / 2);
+      seg.add(r);
+    }
+    seg.userData.trayId = t.id;
+    group.add(seg);
+  }
+  const corner = track(new THREE.CylinderGeometry(t.widthMm / 2, t.widthMm / 2, 4, 24));
+  for (const q of t.points.slice(1, -1)) {
+    const c = new THREE.Mesh(corner, mat);
+    c.position.set(q.x, t.heightMm - 2, q.y);
+    group.add(c);
+  }
+  if (showName && t.points.length >= 2) {
+    const a = t.points[0]!;
+    const b = t.points[1]!;
+    const s = labelSprite(t.name, track, 50, 'rgba(255,248,225,0.95)');
+    s.position.set((a.x + b.x) / 2, t.heightMm + 120, (a.y + b.y) / 2);
+    group.add(s);
+  }
+}
+
+function cableMesh(r: CableRoute3D, conn: Connection, track: Track): THREE.Mesh {
   const pts = r.points.map(toThree);
   const curve = roundedPath(pts);
   const kind = cableById(conn.cable)?.kind ?? 'fiber';

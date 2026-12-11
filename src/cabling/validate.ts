@@ -15,6 +15,7 @@ import {
   type Optic,
 } from '../catalog/media';
 import { cableLengths } from '../layout3d/model3d';
+import { footprint, rackOf } from '../model/racks';
 import type { Connection, Device, Endpoint, PortDef, Project } from '../model/types';
 import { formatLength } from './lengths';
 
@@ -235,7 +236,18 @@ export function validateProject(project: Project): Issue[] {
   }
 
   // Cable lengths (estimated from the 3D routing).
-  for (const [connId, r] of cableLengths(project)) {
+  const lengths = cableLengths(project);
+  for (const [connId, r] of lengths) {
+    // A tray over the middle of two deep racks leaves ~0.5 m at each end; more means the tray doesn't reach the racks.
+    if (r.crossRack && (r.trayIds.length === 0 || r.outsideTrayMm > 2000)) {
+      issues.push({
+        severity: 'warning',
+        connectionId: connId,
+        message: project.trays.length
+          ? `Cable between racks runs ${(r.outsideTrayMm / 1000).toFixed(1)} m outside a cable tray; extend a tray over both racks.`
+          : 'Cable between racks has no cable tray; it is routed straight over the top. Add a tray on the Floor plan.',
+      });
+    }
     if (!r.tooLong) continue;
     const c = cableById(project.connections.find((x) => x.id === connId)?.cable);
     issues.push({
@@ -248,21 +260,37 @@ export function validateProject(project: Project): Issue[] {
   }
 
   // Rack placement.
-  const occupied = new Map<number, string>();
+  const occupied = new Map<string, string>();
+  const multi = project.racks.length > 1;
   for (const d of project.devices) {
-    if (d.ru < 1 || d.ru + d.heightRu - 1 > project.rack.heightRu) {
-      issues.push({ severity: 'error', message: `${d.name} is outside the ${project.rack.heightRu}U rack.`, deviceId: d.id });
+    const rack = rackOf(project, d);
+    if (d.ru < 1 || d.ru + d.heightRu - 1 > rack.heightRu) {
+      issues.push({ severity: 'error', message: `${d.name} is outside the ${rack.heightRu}U rack${multi ? ` ${rack.name}` : ''}.`, deviceId: d.id });
     }
     for (let u = d.ru; u < d.ru + d.heightRu; u++) {
-      const other = occupied.get(u);
+      const key = `${rack.id}:${u}`;
+      const other = occupied.get(key);
       if (other && other !== d.id) {
         const o = project.devices.find((x) => x.id === other);
         issues.push({ severity: 'error', message: `${d.name} overlaps ${o?.name ?? 'another device'} at U${u}.`, deviceId: d.id });
         break;
       }
-      occupied.set(u, d.id);
+      occupied.set(key, d.id);
     }
   }
+
+  // Racks standing in the same floor space.
+  for (let i = 0; i < project.racks.length; i++)
+    for (let j = i + 1; j < project.racks.length; j++) {
+      const a = project.racks[i]!;
+      const b = project.racks[j]!;
+      const fa = footprint(a);
+      const fb = footprint(b);
+      // 10 mm tolerance: racks bolted side by side touch.
+      if (Math.abs(a.x - b.x) < (fa.sx + fb.sx) / 2 - 10 && Math.abs(a.y - b.y) < (fa.sy + fb.sy) / 2 - 10) {
+        issues.push({ severity: 'warning', message: `${a.name} and ${b.name} overlap on the floor plan.` });
+      }
+    }
 
   // Unique names (port maps are only useful with unambiguous names).
   const names = new Map<string, number>();

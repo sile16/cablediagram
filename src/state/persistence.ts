@@ -1,69 +1,94 @@
 /**
- * Saving and loading projects: localStorage autosave, project files (.json)
- * and the legacy share-link format (#p=...), which omits Pure port lists (they
- * are re-fetched from purerackdiagram on open). New full-state links are in share.ts.
+ * Saving and loading projects: localStorage autosave and project files (.json).
+ * Share links are in share.ts. Every file carries `version` (PROJECT_VERSION);
+ * other versions are refused rather than migrated.
  */
 
-import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from 'lz-string';
 import { catalogModel, layoutCatalogModel } from '../catalog/devices';
-import { DEFAULT_AUTO_OPTIONS, DEFAULT_VIEW, type Device, type Project, type Rack } from '../model/types';
+import { defaultRack } from '../model/racks';
+import {
+  DEFAULT_AUTO_OPTIONS,
+  DEFAULT_VIEW,
+  PROJECT_VERSION,
+  type CableTray,
+  type Device,
+  type FloorPoint,
+  type Project,
+  type Rack,
+  type RackRotation,
+} from '../model/types';
 
-const AUTOSAVE_KEY = 'cablediagram:project:v1';
-const BACKUP_KEY = 'cablediagram:project:backup:v1';
+const AUTOSAVE_KEY = `cablediagram:project:v${PROJECT_VERSION}`;
+const BACKUP_KEY = `cablediagram:project:backup:v${PROJECT_VERSION}`;
 export const FILE_EXTENSION = '.cablediagram.json';
 
 export class ProjectFormatError extends Error {}
 
-/** Validate and upgrade an unknown value into a Project. Throws ProjectFormatError. */
+/** Validate an unknown value into a Project. Throws ProjectFormatError. */
 export function parseProject(value: unknown): Project {
   if (!value || typeof value !== 'object') throw new ProjectFormatError('The file is not a cable diagram project.');
-  const v = value as Partial<Project> & { app?: string };
-  if (v.version !== 1 || !Array.isArray(v.devices) || !Array.isArray(v.connections)) {
+  const v = value as Partial<Project> & { version?: unknown };
+  if (typeof v.version === 'number' && v.version > PROJECT_VERSION) {
+    throw new ProjectFormatError('This project was saved by a newer version of Cable Diagram. Reload the page to update.');
+  }
+  if (v.version !== PROJECT_VERSION || !Array.isArray(v.devices) || !Array.isArray(v.connections)) {
     throw new ProjectFormatError('The file is not a cable diagram project (or is from an unsupported version).');
   }
-  const devices = v.devices.map((d) => rehydrateDevice(d as Device));
-  return {
-    version: 1,
+  const racks = Array.isArray(v.racks) ? v.racks.map(parseRack).filter((r, i, all) => all.findIndex((o) => o.id === r.id) === i) : [];
+  if (!racks.length) racks.push(defaultRack());
+  const rackIds = new Set(racks.map((r) => r.id));
+  const devices = v.devices.map((d) => rehydrateDevice(d as Device, rackIds.has((d as Device).rackId) ? (d as Device).rackId : racks[0]!.id));
+  const out: Project = {
+    version: PROJECT_VERSION,
     id: typeof v.id === 'string' ? v.id : `prj_${Date.now().toString(36)}`,
     name: typeof v.name === 'string' ? v.name : 'New rack',
     notes: typeof v.notes === 'string' ? v.notes : '',
-    rack: parseRack(v.rack),
+    racks,
+    trays: Array.isArray(v.trays) ? v.trays.map(parseTray).filter((t): t is CableTray => !!t) : [],
     devices,
     connections: v.connections,
-    view: upgradeView(v.view),
+    view: { ...DEFAULT_VIEW, ...(v.view ?? {}) },
     autoOptions: { ...DEFAULT_AUTO_OPTIONS, ...(v.autoOptions ?? {}) },
     updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : new Date().toISOString(),
   };
-}
-
-const isPositive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
-
-function parseRack(r: Partial<Rack> | undefined): Rack {
-  const rack: Rack = {
-    name: typeof r?.name === 'string' ? r.name : 'Rack 1',
-    heightRu: Math.max(1, Math.min(60, Number(r?.heightRu) || 42)),
-  };
-  if (isPositive(r?.widthMm)) rack.widthMm = r.widthMm;
-  if (isPositive(r?.depthMm)) rack.depthMm = r.depthMm;
   // Zero slack is a valid choice.
-  if (typeof r?.cableSlackM === 'number' && Number.isFinite(r.cableSlackM) && r.cableSlackM >= 0) rack.cableSlackM = r.cableSlackM;
-  return rack;
-}
-
-/**
- * View settings saved before layout revision 2 had cable channels on by default,
- * which left gaps between devices. Rev 2 draws the rack flush at true scale.
- */
-const VIEW_REV = 2;
-function upgradeView(view: Partial<Project['view']> | undefined): Project['view'] {
-  const out = { ...DEFAULT_VIEW, ...(view ?? {}), rev: VIEW_REV };
-  if ((view?.rev ?? 1) < VIEW_REV) out.cableChannels = false;
+  if (typeof v.cableSlackM === 'number' && Number.isFinite(v.cableSlackM) && v.cableSlackM >= 0) out.cableSlackM = v.cableSlackM;
   return out;
 }
 
+const isPositive = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
+const isFiniteNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+const ROTATIONS: RackRotation[] = [0, 90, 180, 270];
+
+function parseRack(r: Partial<Rack> | undefined, i: number): Rack {
+  const rack: Rack = {
+    id: typeof r?.id === 'string' && r.id ? r.id : `rack_${i + 1}`,
+    name: typeof r?.name === 'string' ? r.name : `Rack ${i + 1}`,
+    heightRu: Math.max(1, Math.min(60, Math.round(Number(r?.heightRu)) || 42)),
+    x: isFiniteNum(r?.x) ? r.x : 300 + i * 600,
+    y: isFiniteNum(r?.y) ? r.y : 600,
+    rotation: ROTATIONS.includes(r?.rotation as RackRotation) ? (r!.rotation as RackRotation) : 0,
+  };
+  if (isPositive(r?.widthMm)) rack.widthMm = r.widthMm;
+  if (isPositive(r?.depthMm)) rack.depthMm = r.depthMm;
+  return rack;
+}
+
+function parseTray(t: Partial<CableTray> | undefined, i: number): CableTray | undefined {
+  const points = Array.isArray(t?.points) ? t.points.filter((p: FloorPoint) => p && isFiniteNum(p.x) && isFiniteNum(p.y)).map((p) => ({ x: p.x, y: p.y })) : [];
+  if (points.length < 2) return undefined;
+  return {
+    id: typeof t?.id === 'string' && t.id ? t.id : `tray_${i + 1}`,
+    name: typeof t?.name === 'string' ? t.name : `Tray ${i + 1}`,
+    points,
+    heightMm: isPositive(t?.heightMm) ? t.heightMm : 2400,
+    widthMm: isPositive(t?.widthMm) ? t.widthMm : 300,
+  };
+}
+
 /** Catalog devices are stored without ports in share links; regenerate them from the model. */
-function rehydrateDevice(d: Device): Device {
-  const out: Device = { ...d, portLabels: d.portLabels ?? {} };
+function rehydrateDevice(d: Device, rackId: string): Device {
+  const out: Device = { ...d, rackId, portLabels: d.portLabels ?? {} };
   if (d.kind === 'catalog' && (!Array.isArray(d.ports) || d.ports.length === 0)) {
     const m = catalogModel(d.model);
     if (m) {
@@ -115,23 +140,6 @@ export function loadBackup(): Project | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** Legacy (#p=) share-link encoding, kept for tests of old links: drops port lists. New links use share.ts. */
-export function encodeShare(p: Project): string {
-  const slim = {
-    ...p,
-    // Catalog ports regenerate from the model; Pure ports are re-fetched from purerackdiagram.
-    devices: p.devices.map((d) => ({ ...d, ports: [] })),
-  };
-  return compressToEncodedURIComponent(JSON.stringify(slim));
-}
-
-/** Decode a legacy #p= share link. Existing customer links must keep working. */
-export function decodeShare(encoded: string): Project {
-  const json = decompressFromEncodedURIComponent(encoded);
-  if (!json) throw new ProjectFormatError('The share link is incomplete or damaged.');
-  return parseProject(JSON.parse(json));
 }
 
 export function downloadText(filename: string, text: string, mime: string): void {

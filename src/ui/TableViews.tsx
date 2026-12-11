@@ -66,7 +66,7 @@ export function PortMapView() {
         </button>
       </div>
       <h1 className="print-title">
-        {project.name} — {project.rack.name} port map
+        {project.name} — {project.racks.length === 1 ? project.racks[0]!.name : `${project.racks.length} racks`} port map
       </h1>
       <div className="table-scroll">
         {rows.length === 0 ? (

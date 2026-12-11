@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { buildRack, cableCount, expect, failPureApi, getShareLink, mockPureApi, test, watchErrors } from './fixtures';
 
-const AUTOSAVE_KEY = 'cablediagram:project:v1';
-const BACKUP_KEY = 'cablediagram:project:backup:v1';
+const AUTOSAVE_KEY = 'cablediagram:project:v2';
+const BACKUP_KEY = 'cablediagram:project:backup:v2';
 
 const storageItem = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key);
 
@@ -149,19 +149,4 @@ test('full-state link renders every cable while purerackdiagram is down', async 
   } finally {
     await ctx.close();
   }
-});
-
-// Made by the app before full-state links; customer links like this must keep opening.
-const LEGACY_LINK =
-  'N4IgbgpgTgzglgewHYgFwEYA0I4BM0gAOUAVgPoA2EA5gIYDGAniNkrQLYQEAyNDjAAigMA1ixBIEAFwgwC44fTGpQbTgQBKogenEALCHGp6pGgK5oALACYAvtlwQwcerLQBtUHgKOwZWuJqXKggALIA4qEAKgC0AMoA6jEAggoIVATs1OxS4iJwSPgh9LRStBQI1OLsCI4UmdlSMZYAHAAe6NTNHQAMVdhQFqg22AZGJuZoWCAA7nhSemjWAGzWAKzYhAhQUjAAYgzBIFAQtFDiWztyqO4AupvbUty0AEYQFNfAtvZeRSC+ZBegQ4Rwi0XiSQAQmkMiEsjk8gU-iUyhV+iAanUGjlmu1Ot10H0FENLNMxsZTENpnNcAslqsNkRHvtDgQTmcLsyPPcmTtnm8PmgvrYefRkEgIPQpIgkNdPDhkWRdNgAip-k4XBAAJJ-AEBB47HUEcJwdAAeh6ZuVIAQhGl9DQSDMFAo9hAQLVvk1RpCAKBBqkPpAJvNluttvtjudruwJResJAKOW4hRNG2zDhjXEtDMUgQaAAZuUYBBsBRXu8CAANXQi7DOCAzIUgIuuNmnc4DBC5gpVEKPPSVZDlFOvKgAYT0tCQEsFqCLH1LifS5cIJYAouw7RmpIMl3o8I4kOPSmmoHA3DceTBBzMAAqPfnva4LkvYG8IGYn+MQJ9z19LicYBLG6OZ5gA8naMqfBijR3tA47ILuK7QFM2AFvQD5XPBUCIUgyEuqhqA9NgEALFhuw4XhBFUOcxHYAU9AUGYjgaBAhAUC4pQymgu5mEujHMY4cQGBQBa8Xu75zFI9B6KEWaoHxS64KUtBxNJsnyQi87FspqmhBAuBwKqIAwFAMQRi4cjoXAbx0Ta7CWCmtqEERialMmbpmIQKkyLgyS5CE1g9CsMQ9OgYXWFEPQAMzEZYxFrAAdD0qUAFogLYQA';
-
-test('legacy #p= links still open', async ({ context }) => {
-  const other = await context.newPage();
-  const errors = watchErrors(other);
-  await mockPureApi(other);
-  await other.goto(`/#p=${LEGACY_LINK}`);
-  await expect(other.locator('[data-conn-id]')).toHaveCount(1);
-  await expect(nameInput(other)).toHaveValue('Legacy rack');
-  expect(new URL(other.url()).hash).toBe('');
-  expect(errors).toEqual([]);
 });

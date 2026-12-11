@@ -45,7 +45,7 @@ export interface RackDims {
   slackM: number;
 }
 
-export function rackDims(rack: Rack): RackDims {
+export function rackDims(rack: Pick<Rack, 'heightRu' | 'widthMm' | 'depthMm'>, slackM?: number): RackDims {
   const widthMm = clamp(rack.widthMm ?? DEFAULT_RACK_WIDTH_MM, 520, 1200);
   const depthMm = clamp(rack.depthMm ?? DEFAULT_RACK_DEPTH_MM, 600, 1400);
   return {
@@ -54,7 +54,7 @@ export function rackDims(rack: Rack): RackDims {
     heightMm: rack.heightRu * MM_PER_U,
     railDepthMm: Math.min(MAX_RAIL_DEPTH_MM, depthMm - FRONT_CLEARANCE_MM - REAR_CLEARANCE_MM),
     sideSpaceMm: (widthMm - RACK_19_MM) / 2,
-    slackM: Math.max(0, rack.cableSlackM ?? DEFAULT_CABLE_SLACK_M),
+    slackM: Math.max(0, slackM ?? DEFAULT_CABLE_SLACK_M),
   };
 }
 

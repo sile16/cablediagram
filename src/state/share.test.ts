@@ -4,7 +4,8 @@ import { autoCable } from '../cabling/autocable';
 import { createCatalogDevice, emptyProject } from '../model/factory';
 import type { Project } from '../model/types';
 import { pureFromFixture, standardProject } from '../test/helpers';
-import { encodeShare, ProjectFormatError } from './persistence';
+import { newRack } from '../model/racks';
+import { ProjectFormatError } from './persistence';
 import {
   decodeShareLink,
   decodeSharePayload,
@@ -48,8 +49,14 @@ function fbProject(): Project {
 /** Replace device and connection ids (re-created by the link format) with positions, for comparison. */
 function canonical(p: Project) {
   const dev = new Map(p.devices.map((d, i) => [d.id, `d${i}`]));
+  const rack = new Map(p.racks.map((r, i) => [r.id, `r${i}`]));
   const json = JSON.parse(JSON.stringify(p)) as Project;
-  json.devices.forEach((d) => (d.id = dev.get(d.id)!));
+  json.racks.forEach((r) => (r.id = rack.get(r.id)!));
+  json.trays.forEach((t, i) => (t.id = `t${i}`));
+  json.devices.forEach((d) => {
+    d.id = dev.get(d.id)!;
+    d.rackId = rack.get(d.rackId)!;
+  });
   json.connections.forEach((c, i) => {
     c.id = `c${i}`;
     c.a.deviceId = dev.get(c.a.deviceId)!;
@@ -96,7 +103,8 @@ describe('full-state share links', () => {
     const p = faProject();
     p.name = 'Row 7 · Rack “A” & friends';
     p.notes = 'Line one\nLine two — ünïcödé ✓';
-    p.rack = { name: 'R07', heightRu: 48, widthMm: 800, depthMm: 1070, cableSlackM: 0 };
+    p.racks[0] = { ...p.racks[0]!, name: 'R07', heightRu: 48, widthMm: 800, depthMm: 1070 };
+    p.cableSlackM = 0;
     p.view = { ...p.view, face: 'front', routing: 'curvy', hiddenCategories: ['mgmt', 'fc'], showCableLabels: true, collapseEmpty: false };
     p.autoOptions = { ...p.autoOptions, mgmtPerController: 2, fiber: 'om5', dataMedia: 'dac', dataSwitchMgmt: true };
     const arr = p.devices.find((d) => d.kind === 'pure')!;
@@ -113,7 +121,8 @@ describe('full-state share links', () => {
     for (const codec of CODECS) {
       const out = await roundTrip(p, codec);
       expect(canonical(out)).toEqual(canonical(p));
-      expect(out.rack).toEqual({ name: 'R07', heightRu: 48, widthMm: 800, depthMm: 1070, cableSlackM: 0 });
+      expect(out.racks[0]).toMatchObject({ name: 'R07', heightRu: 48, widthMm: 800, depthMm: 1070 });
+      expect(out.cableSlackM).toBe(0);
       expect(out.devices.find((d) => d.kind === 'pure')).toMatchObject({ depthMm: 870, mount: 'rear' });
       expect(out.autoOptions.dataSwitchMgmt).toBe(true);
     }
@@ -152,7 +161,7 @@ describe('full-state share links', () => {
   });
 
   it('is compact: a typical rack is far below the size limits', async () => {
-    const sizes: Record<string, { full: number; naive: number; legacy: number }> = {};
+    const sizes: Record<string, { full: number; naive: number }> = {};
     for (const [name, p] of [
       ['fa', faProject()],
       ['breakout', breakoutProject()],
@@ -160,11 +169,9 @@ describe('full-state share links', () => {
     ] as const) {
       const full = (await shareHash(p, 'edit', 'deflate')).length;
       const naive = compressToEncodedURIComponent(JSON.stringify(p)).length;
-      sizes[name] = { full, naive, legacy: encodeShare(p).length };
+      sizes[name] = { full, naive };
       expect(full).toBeLessThan(3000);
       expect(full).toBeLessThan(naive / 4);
-      // Full state is smaller than the legacy link, which left out the Pure ports.
-      expect(full).toBeLessThan(encodeShare(p).length);
       expect((await shareHash(p, 'edit', 'lz')).length).toBeLessThan(6000);
     }
     expect(Object.keys(sizes)).toHaveLength(3);
@@ -180,11 +187,11 @@ describe('full-state share links', () => {
 });
 
 describe('share link parsing', () => {
-  it('reads edit, view-only and legacy links', () => {
-    expect(parseShareHash('#s=2z.abc')).toEqual({ format: 2, payload: '2z.abc', mode: 'edit' });
-    expect(parseShareHash('#view&s=2z.abc')).toEqual({ format: 2, payload: '2z.abc', mode: 'view' });
-    expect(parseShareHash('#s=2z.abc&view')).toEqual({ format: 2, payload: '2z.abc', mode: 'view' });
-    expect(parseShareHash('#p=N4Ig')).toEqual({ format: 1, payload: 'N4Ig', mode: 'edit' });
+  it('reads edit and view-only links', () => {
+    expect(parseShareHash('#s=3z.abc')).toEqual({ payload: '3z.abc', mode: 'edit' });
+    expect(parseShareHash('#view&s=3z.abc')).toEqual({ payload: '3z.abc', mode: 'view' });
+    expect(parseShareHash('#s=3z.abc&view')).toEqual({ payload: '3z.abc', mode: 'view' });
+    expect(parseShareHash('#p=N4Ig')).toBeUndefined();
     expect(parseShareHash('')).toBeUndefined();
     expect(parseShareHash('#view')).toBeUndefined();
     expect(parseShareHash('#s=')).toBeUndefined();
@@ -194,8 +201,8 @@ describe('share link parsing', () => {
     const p = faProject();
     const view = await shareHash(p, 'view');
     const edit = await shareHash(p, 'edit');
-    expect(view).toMatch(/^#view&s=2z\.[A-Za-z0-9_-]+$/);
-    expect(edit).toMatch(/^#s=2z\.[A-Za-z0-9_-]+$/);
+    expect(view).toMatch(/^#view&s=3z\.[A-Za-z0-9_-]+$/);
+    expect(edit).toMatch(/^#s=3z\.[A-Za-z0-9_-]+$/);
     expect(parseShareHash(view)!.mode).toBe('view');
     expect(canonical(await decodeShareLink(parseShareHash(edit)!))).toEqual(canonical(p));
   });
@@ -203,53 +210,39 @@ describe('share link parsing', () => {
   it('rejects damaged, truncated and unknown links with a readable error', async () => {
     const payload = await encodeSharePayload(faProject(), 'deflate');
     await expect(decodeSharePayload(payload.slice(0, payload.length / 2))).rejects.toBeInstanceOf(ProjectFormatError);
-    await expect(decodeSharePayload('2z.!!!')).rejects.toBeInstanceOf(ProjectFormatError);
-    await expect(decodeSharePayload('2z.')).rejects.toBeInstanceOf(ProjectFormatError);
-    await expect(decodeSharePayload('2l.garbage')).rejects.toBeInstanceOf(ProjectFormatError);
-    await expect(decodeSharePayload('2q.abc')).rejects.toBeInstanceOf(ProjectFormatError);
+    await expect(decodeSharePayload('3z.!!!')).rejects.toBeInstanceOf(ProjectFormatError);
+    await expect(decodeSharePayload('3z.')).rejects.toBeInstanceOf(ProjectFormatError);
+    await expect(decodeSharePayload('3l.garbage')).rejects.toBeInstanceOf(ProjectFormatError);
+    await expect(decodeSharePayload('3q.abc')).rejects.toBeInstanceOf(ProjectFormatError);
     await expect(decodeSharePayload('hello')).rejects.toBeInstanceOf(ProjectFormatError);
     await expect(decodeSharePayload('9z.abc')).rejects.toThrow(/newer version/);
-    await expect(decodeSharePayload(`2l.${compressToEncodedURIComponent('{"v":2,"d":"x"}')}`)).rejects.toBeInstanceOf(ProjectFormatError);
+    await expect(decodeSharePayload('2z.abc')).rejects.toThrow(/older/);
+    await expect(decodeSharePayload(`3l.${compressToEncodedURIComponent('{"v":3,"d":"x"}')}`)).rejects.toBeInstanceOf(ProjectFormatError);
   });
 });
 
-// Links in the wild must keep opening. These strings are frozen: never regenerate them.
-const LEGACY_LINK =
-  'N4IgbgpgTgzglgewHYgFwEYA0I4BM0gAOUAVgPoA2EA5gIYDGAniNkrQLYQEAyNDjAAigMA1ixBIEAFwgwC44fTGpQbTgQBKogenEALCHGp6pGgK5oALACYAvtlwQwcerLQBtUHgKOwZWuJqXKggALIA4qEAKgC0AMoA6jEAggoIVATs1OxS4iJwSPgh9LRStBQI1OLsCI4UmdlSMZYAHAAe6NTNHQAMVdhQFqg22AZGJuZoWCAA7nhSemjWAGzWAKzYhAhQUjAAYgzBIFAQtFDiWztyqO4AupvbUty0AEYQFNfAtvZeRSC+ZBegQ4Rwi0XiSQAQmkMiEsjk8gU-iUyhV+iAanUGjlmu1Ot10H0FENLNMxsZTENpnNcAslqsNkRHvtDgQTmcLsyPPcmTtnm8PmgvrYefRkEgIPQpIgkNdPDhkWRdNgAip-k4XBAAJJ-AEBB47HUEcJwdAAeh6ZuVIAQhGl9DQSDMFAo9hAQLVvk1RpCAKBBqkPpAJvNluttvtjudruwJResJAKOW4hRNG2zDhjXEtDMUgQaAAZuUYBBsBRXu8CAANXQi7DOCAzIUgIuuNmnc4DBC5gpVEKPPSVZDlFOvKgAYT0tCQEsFqCLH1LifS5cIJYAouw7RmpIMl3o8I4kOPSmmoHA3DceTBBzMAAqPfnva4LkvYG8IGYn+MQJ9z19LicYBLG6OZ5gA8naMqfBijR3tA47ILuK7QFM2AFvQD5XPBUCIUgyEuqhqA9NgEALFhuw4XhBFUOcxHYAU9AUGYjgaBAhAUC4pQymgu5mEujHMY4cQGBQBa8Xu75zFI9B6KEWaoHxS64KUtBxNJsnyQi87FspqmhBAuBwKqIAwFAMQRi4cjoXAbx0Ta7CWCmtqEERialMmbpmIQKkyLgyS5CE1g9CsMQ9OgYXWFEPQAMzEZYxFrAAdD0qUAFogLYQA';
-const V2_LINK =
-  '2z.jY9BC4JAEIX_Srzzbs5sm8Te6uKlLiUUiYSZiKURUmGI_73JOtQt5vLm8eZ7TIs7nFE4w2Ge5Un6GNRJeoJCDRdhKXrAUNbECgdx2j65CBahXq319J1DlVdXkdVHajtpONe2YcrFvsFZ06nf09nfp9xJdyrdUUQKQcEeeYxYRfy9IU2u_gvU80imRZnss1LAG0YXS6QQfamPu7J_9I2HIeNrYk0mpJEj62g8JKItuic';
-
-describe('existing links keep working', () => {
-  const expectRack = (p: Project) => {
-    expect(p.name).toBe('Legacy rack');
-    expect(p.devices.map((d) => d.name)).toEqual(['MGMT-SW-A', 'MGMT-SW-B']);
-    // Catalog ports regenerate from the model.
-    expect(p.devices.every((d) => d.ports.length > 40)).toBe(true);
-    expect(p.connections).toHaveLength(1);
-    const c = p.connections[0]!;
-    expect(c).toMatchObject({ cable: 'cat6', category: 'mgmt', auto: false, label: 'X1', a: { portId: 'Gi1/0/1' }, b: { portId: 'Gi1/0/1' } });
-    expect(p.devices.find((d) => d.id === c.a.deviceId)!.name).toBe('MGMT-SW-A');
-    expect(p.devices.find((d) => d.id === c.b.deviceId)!.name).toBe('MGMT-SW-B');
-  };
-
-  it('decodes a legacy #p= link', async () => {
-    const info = parseShareHash(`#p=${LEGACY_LINK}`)!;
-    expect(info.format).toBe(1);
-    expectRack(await decodeShareLink(info));
-  });
-
-  it('decodes a format-2 link', async () => {
-    expectRack(await decodeSharePayload(V2_LINK));
-  });
-
-  it('legacy links leave Pure ports empty so they are re-fetched', async () => {
+describe('multiple racks and trays', () => {
+  it('round-trips racks, device placement and trays', async () => {
     const p = faProject();
-    const out = await decodeShareLink(parseShareHash(`#p=${encodeShare(p)}`)!);
-    expect(out.devices.find((d) => d.kind === 'pure')!.ports).toEqual([]);
-    expect(out.connections).toHaveLength(p.connections.length);
-  });
-
-  it('rejects a damaged legacy link', async () => {
-    await expect(decodeShareLink({ format: 1, payload: 'garbage', mode: 'edit' })).rejects.toBeInstanceOf(ProjectFormatError);
+    const r2 = { ...newRack('Rack 2'), x: 900, rotation: 180 as const, depthMm: 1000 };
+    p.racks.push(r2);
+    p.devices[0]!.rackId = r2.id;
+    p.trays.push({
+      id: 'tray_a',
+      name: 'Main',
+      points: [
+        { x: 0, y: -200 },
+        { x: 1200, y: -200 },
+        { x: 1200, y: 600 },
+      ],
+      heightMm: 2600,
+      widthMm: 300,
+    });
+    p.cableSlackM = 1;
+    for (const codec of CODECS) {
+      const out = await roundTrip(p, codec);
+      expect(canonical(out)).toEqual(canonical(p));
+      expect(out.devices[0]!.rackId).toBe(out.racks[1]!.id);
+    }
   });
 });

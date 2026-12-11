@@ -10,11 +10,12 @@ import { portDisplayName, resolveEndpoint, validateConnection } from '../cabling
 import { buildPortMap, portTypeLabel } from '../export/portmap';
 import { changeCatalogModel } from '../model/factory';
 import { naturalCompare } from '../model/ids';
-import { isRangeFree } from '../model/rack';
-import type { AutoCableOptions, CategoryId, Connection, Device, DeviceRole, PortDef, Project } from '../model/types';
+import { findFreeRu, isRangeFree } from '../model/rack';
+import { devicesInRack, footprint, rackOf, trayLengthM } from '../model/racks';
+import type { AutoCableOptions, CableTray, CategoryId, Connection, Device, DeviceRole, PortDef, Project, Rack, RackRotation } from '../model/types';
 import { fetchPureDevice } from '../pure/client';
 import { parsePureUrl, PureUrlError, withFace } from '../pure/url';
-import { applyDefaultMedia, connectionsAt, deleteDevice, moveEndpoint, moveTargetState, pruneDanglingConnections } from '../state/operations';
+import { applyDefaultMedia, connectionsAt, deleteDevice, deleteRack, moveEndpoint, moveTargetState, pruneDanglingConnections } from '../state/operations';
 import { store, useStore } from '../state/store';
 import { Check, Field, Icon, Select, Seg, TextInput, type Option } from './common';
 import { ROLE_LABEL, useIssues } from './hooks';
@@ -35,6 +36,12 @@ export function Inspector() {
     const dev = project.devices.find((d) => d.id === selection.deviceId);
     const port = dev?.ports.find((p) => p.id === selection.portId);
     body = dev && port ? <PortInspector device={dev} port={port} project={project} /> : <ProjectInspector />;
+  } else if (selection?.type === 'rack') {
+    const rack = project.racks.find((r) => r.id === selection.id);
+    body = rack ? <RackInspector rack={rack} project={project} /> : <ProjectInspector />;
+  } else if (selection?.type === 'tray') {
+    const tray = project.trays.find((t) => t.id === selection.id);
+    body = tray ? <TrayInspector tray={tray} /> : <ProjectInspector />;
   } else {
     body = <ProjectInspector />;
   }
@@ -80,27 +87,15 @@ function ProjectInspector() {
       <Field label="Project name" htmlFor="pi-name">
         <TextInput id="pi-name" value={project.name} onCommit={(v) => commit((p) => void (p.name = v.trim() || 'New rack'))} />
       </Field>
-      <div className="row">
-        <Field label="Rack name" htmlFor="pi-rack">
-          <TextInput id="pi-rack" value={project.rack.name} onCommit={(v) => commit((p) => void (p.rack.name = v.trim() || 'Rack 1'))} />
-        </Field>
-        <Field label="Rack height">
-          <Select
-            ariaLabel="Rack height"
-            value={project.rack.heightRu}
-            onChange={(h) => {
-              const top = project.devices.reduce((m, d) => Math.max(m, d.ru + d.heightRu - 1), 0);
-              if (h < top) {
-                store.getState().toast('error', `Devices reach U${top}; move them down before shrinking the rack to ${h}U.`);
-                return;
-              }
-              commit((p) => void (p.rack.heightRu = h));
-            }}
-            options={[24, 42, 45, 47, 48, 52].map((n) => ({ value: n, label: `${n}U` }))}
-          />
-        </Field>
-      </div>
-      <RackSizeFields project={project} />
+      {project.racks.length === 1 ? (
+        <RackFields rack={project.racks[0]!} project={project} />
+      ) : (
+        <div className="note small">
+          {project.racks.length} racks and {project.trays.length} cable tray{project.trays.length === 1 ? '' : 's'}. Select a rack in the Devices list or on the
+          Floor plan to edit it.
+        </div>
+      )}
+      <SlackField project={project} />
       <Field label="Notes" htmlFor="pi-notes">
         <textarea
           id="pi-notes"
@@ -256,6 +251,24 @@ function DeviceInspector({ device, project }: { device: Device; project: Project
     .sort((a, b) => naturalCompare(a.name, b.name))
     .filter((p) => !portFilter || `${p.name} ${device.portLabels[p.id] ?? ''}`.toLowerCase().includes(portFilter.toLowerCase()));
 
+  const rack = rackOf(project, device);
+  const moveToRack = (rackId: string) => {
+    const target = project.racks.find((r) => r.id === rackId)!;
+    const others = devicesInRack(project, rackId);
+    const ru = isRangeFree(others, device.ru, device.heightRu, target.heightRu)
+      ? device.ru
+      : findFreeRu(others, device.heightRu, target.heightRu, { fromTop: true });
+    if (ru === undefined) {
+      s.toast('error', `No free ${device.heightRu}U space in ${target.name}.`);
+      return;
+    }
+    s.commit((p) => {
+      const d = p.devices.find((x) => x.id === device.id)!;
+      d.rackId = rackId;
+      d.ru = ru;
+    });
+  };
+
   return (
     <>
       <Header title={device.name} onClose={() => s.select(null)} />
@@ -267,6 +280,11 @@ function DeviceInspector({ device, project }: { device: Device; project: Project
           onCommit={(v) => s.commit((p) => void (p.devices.find((d) => d.id === device.id)!.name = v.trim()))}
         />
       </Field>
+      {project.racks.length > 1 && (
+        <Field label="Rack">
+          <Select ariaLabel="Device rack" value={rack.id} onChange={moveToRack} options={project.racks.map((r) => ({ value: r.id, label: r.name }))} />
+        </Field>
+      )}
       <div className="row">
         <Field label="Role">
           <Select<DeviceRole>
@@ -280,7 +298,7 @@ function DeviceInspector({ device, project }: { device: Device; project: Project
           <TextInput
             id="di-ru"
             value={String(device.ru)}
-            validate={(v) => /^\d+$/.test(v) && isRangeFree(project.devices, Number(v), device.heightRu, project.rack.heightRu, device.id)}
+            validate={(v) => /^\d+$/.test(v) && isRangeFree(devicesInRack(project, rack.id), Number(v), device.heightRu, rack.heightRu, device.id)}
             onCommit={(v) => s.commit((p) => void (p.devices.find((d) => d.id === device.id)!.ru = Number(v)))}
           />
         </Field>
@@ -293,7 +311,7 @@ function DeviceInspector({ device, project }: { device: Device; project: Project
             value={device.model}
             onChange={(modelId) => {
               const nm = catalogModel(modelId)!;
-              if (nm.heightRu !== device.heightRu && !isRangeFree(project.devices, device.ru, nm.heightRu, project.rack.heightRu, device.id)) {
+              if (nm.heightRu !== device.heightRu && !isRangeFree(devicesInRack(project, rack.id), device.ru, nm.heightRu, rack.heightRu, device.id)) {
                 s.toast('error', `${nm.label} needs ${nm.heightRu}U; free the space above ${device.name} first.`);
                 return;
               }
@@ -845,36 +863,190 @@ function ConnectionInspector({ conn, project }: { conn: Connection; project: Pro
   );
 }
 
-function RackSizeFields({ project }: { project: Project }) {
+const RACK_HEIGHTS = [24, 42, 45, 47, 48, 52];
+
+/** Name, height and size of a rack. */
+function RackFields({ rack, project }: { rack: Rack; project: Project }) {
   const commit = useStore((s) => s.commit);
-  const dims = rackDims(project.rack);
+  const dims = rackDims(rack);
   const value = `${dims.widthMm}x${dims.depthMm}`;
   const options = RACK_SIZE_PRESETS.map((r) => ({ value: `${r.widthMm}x${r.depthMm}`, label: r.label }));
   if (!options.some((o) => o.value === value)) options.push({ value, label: `${dims.widthMm} × ${dims.depthMm} mm` });
+  const edit = (fn: (r: Rack) => void) => commit((p) => fn(p.racks.find((r) => r.id === rack.id)!));
   return (
-    <div className="row">
+    <>
+      <div className="row">
+        <Field label="Rack name" htmlFor={`rk-name-${rack.id}`}>
+          <TextInput id={`rk-name-${rack.id}`} value={rack.name} onCommit={(v) => edit((r) => void (r.name = v.trim() || r.name))} />
+        </Field>
+        <Field label="Rack height">
+          <Select
+            ariaLabel="Rack height"
+            value={rack.heightRu}
+            onChange={(h) => {
+              const top = devicesInRack(project, rack.id).reduce((m, d) => Math.max(m, d.ru + d.heightRu - 1), 0);
+              if (h < top) {
+                store.getState().toast('error', `Devices reach U${top}; move them down before shrinking ${rack.name} to ${h}U.`);
+                return;
+              }
+              edit((r) => void (r.heightRu = h));
+            }}
+            options={(RACK_HEIGHTS.includes(rack.heightRu) ? RACK_HEIGHTS : [...RACK_HEIGHTS, rack.heightRu].sort((x, y) => x - y)).map((n) => ({
+              value: n,
+              label: `${n}U`,
+            }))}
+          />
+        </Field>
+      </div>
       <Field label="Rack size (W × D)">
         <Select
           ariaLabel="Rack size"
           value={value}
           onChange={(v) => {
             const [w, d] = v.split('x').map(Number) as [number, number];
-            commit((p) => {
-              p.rack.widthMm = w;
-              p.rack.depthMm = d;
+            edit((r) => {
+              r.widthMm = w;
+              r.depthMm = d;
             });
           }}
           options={options}
         />
       </Field>
-      <Field label="Cable slack">
-        <Select
-          ariaLabel="Cable slack"
-          value={project.rack.cableSlackM ?? DEFAULT_CABLE_SLACK_M}
-          onChange={(v) => commit((p) => void (p.rack.cableSlackM = v))}
-          options={[0, 0.3, 0.5, 1].map((n) => ({ value: n, label: `+${n} m` }))}
-        />
+    </>
+  );
+}
+
+function SlackField({ project }: { project: Project }) {
+  const commit = useStore((s) => s.commit);
+  return (
+    <Field label="Cable slack" hint="Added to every routed cable for service loops and dressing.">
+      <Select
+        ariaLabel="Cable slack"
+        value={project.cableSlackM ?? DEFAULT_CABLE_SLACK_M}
+        onChange={(v) => commit((p) => void (p.cableSlackM = v))}
+        options={[0, 0.3, 0.5, 1].map((n) => ({ value: n, label: `+${n} m` }))}
+      />
+    </Field>
+  );
+}
+
+const ROTATIONS: { value: RackRotation; label: string }[] = [
+  { value: 0, label: 'Front faces down' },
+  { value: 90, label: 'Front faces left' },
+  { value: 180, label: 'Front faces up' },
+  { value: 270, label: 'Front faces right' },
+];
+
+function RackInspector({ rack, project }: { rack: Rack; project: Project }) {
+  const s = store.getState();
+  const readOnly = useStore((st) => st.readOnly);
+  const devices = devicesInRack(project, rack.id);
+  const cables = project.connections.filter((c) => devices.some((d) => d.id === c.a.deviceId || d.id === c.b.deviceId)).length;
+  const edit = (fn: (r: Rack) => void) => s.commit((p) => fn(p.racks.find((r) => r.id === rack.id)!));
+  const f = footprint(rack);
+  return (
+    <>
+      <Header title={rack.name} onClose={() => s.select(null)} />
+      <RackFields rack={rack} project={project} />
+      <Field label="Orientation on the floor plan">
+        <Select<RackRotation> ariaLabel="Rack orientation" value={rack.rotation} onChange={(v) => edit((r) => void (r.rotation = v))} options={ROTATIONS} />
       </Field>
-    </div>
+      <div className="row">
+        <Field label="Position x (m)" htmlFor="rk-x">
+          <TextInput
+            id="rk-x"
+            value={(rack.x / 1000).toFixed(2)}
+            validate={(v) => Number.isFinite(Number(v))}
+            onCommit={(v) => edit((r) => void (r.x = Math.round(Number(v) * 1000)))}
+          />
+        </Field>
+        <Field label="Position y (m)" htmlFor="rk-y">
+          <TextInput
+            id="rk-y"
+            value={(rack.y / 1000).toFixed(2)}
+            validate={(v) => Number.isFinite(Number(v))}
+            onCommit={(v) => edit((r) => void (r.y = Math.round(Number(v) * 1000)))}
+          />
+        </Field>
+      </div>
+      <dl className="kv">
+        <dt>Devices</dt>
+        <dd>{devices.length}</dd>
+        <dt>Cables</dt>
+        <dd>{cables}</dd>
+        <dt>Footprint</dt>
+        <dd>
+          {f.w} × {f.d} mm
+        </dd>
+      </dl>
+      {!readOnly && project.racks.length > 1 && (
+        <button
+          type="button"
+          className="btn danger small"
+          onClick={() => {
+            if (devices.length && !window.confirm(`Delete ${rack.name} with its ${devices.length} device(s) and their cables?`)) return;
+            s.commit((p) => void deleteRack(p, rack.id));
+            s.select(null);
+            s.toast('info', `Deleted ${rack.name}.`);
+          }}
+        >
+          <Icon name="trash" size={14} /> Delete rack
+        </button>
+      )}
+    </>
+  );
+}
+
+function TrayInspector({ tray }: { tray: CableTray }) {
+  const s = store.getState();
+  const readOnly = useStore((st) => st.readOnly);
+  const edit = (fn: (t: CableTray) => void) => s.commit((p) => fn(p.trays.find((t) => t.id === tray.id)!));
+  return (
+    <>
+      <Header title={tray.name} onClose={() => s.select(null)} />
+      <Field label="Name" htmlFor="tr-name">
+        <TextInput id="tr-name" value={tray.name} onCommit={(v) => edit((t) => void (t.name = v.trim() || t.name))} />
+      </Field>
+      <div className="row">
+        <Field label="Height above floor (mm)" htmlFor="tr-h">
+          <TextInput
+            id="tr-h"
+            value={String(tray.heightMm)}
+            validate={(v) => /^\d+$/.test(v) && Number(v) >= 500 && Number(v) <= 6000}
+            onCommit={(v) => edit((t) => void (t.heightMm = Number(v)))}
+          />
+        </Field>
+        <Field label="Width">
+          <Select
+            ariaLabel="Tray width"
+            value={tray.widthMm}
+            onChange={(v) => edit((t) => void (t.widthMm = v))}
+            options={(([100, 150, 200, 300, 450, 600] as number[]).includes(tray.widthMm)
+              ? [100, 150, 200, 300, 450, 600]
+              : [tray.widthMm, 100, 150, 200, 300, 450, 600]
+            ).map((n) => ({ value: n, label: `${n} mm` }))}
+          />
+        </Field>
+      </div>
+      <dl className="kv">
+        <dt>Length</dt>
+        <dd>{trayLengthM(tray).toFixed(1)} m</dd>
+        <dt>Points</dt>
+        <dd>{tray.points.length}</dd>
+      </dl>
+      <p className="faint small">Drag the tray's points on the Floor plan to reshape it. Double-click a point to remove it.</p>
+      {!readOnly && (
+        <button
+          type="button"
+          className="btn danger small"
+          onClick={() => {
+            s.commit((p) => void (p.trays = p.trays.filter((t) => t.id !== tray.id)));
+            s.select(null);
+          }}
+        >
+          <Icon name="trash" size={14} /> Delete tray
+        </button>
+      )}
+    </>
   );
 }

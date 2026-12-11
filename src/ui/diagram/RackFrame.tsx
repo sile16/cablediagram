@@ -3,35 +3,49 @@ import { RAIL_WIDTH, type RackGeometry } from '../../layout/geometry';
 import { RU_HEIGHT } from '../../model/types';
 
 /** Rack rails with U numbers, empty-space shading and collapsed-run breaks. */
-export const RackFrame = memo(function RackFrame({ geo, rackName, face, heightRu }: { geo: RackGeometry; rackName: string; face: string; heightRu: number }) {
+export const RackFrame = memo(function RackFrame({
+  rackId,
+  geo,
+  rackName,
+  face,
+  heightRu,
+}: {
+  rackId: string;
+  geo: RackGeometry;
+  rackName: string;
+  face: string;
+  heightRu: number;
+}) {
   const left = geo.rackLeft - RAIL_WIDTH;
   const right = geo.rackRight;
   const top = geo.top;
   const bottom = geo.bottom;
   return (
     <g>
-      <text
-        x={(geo.rackLeft + geo.rackRight) / 2}
-        y={top - 70}
-        fontSize={78}
-        fontWeight={700}
-        textAnchor="middle"
-        fill="#1b2230"
-        fontFamily="Arial, sans-serif"
-      >
-        {rackName}
-      </text>
-      <text
-        x={(geo.rackLeft + geo.rackRight) / 2}
-        y={top - 18}
-        fontSize={44}
-        textAnchor="middle"
-        fill="#5f6b7d"
-        fontFamily="Arial, sans-serif"
-        letterSpacing={6}
-      >
-        {face === 'rear' ? 'REAR VIEW' : 'FRONT VIEW'} · {heightRu}U
-      </text>
+      <g data-rack-id={rackId} style={{ cursor: 'pointer' }}>
+        <text
+          x={(geo.rackLeft + geo.rackRight) / 2}
+          y={top - 70}
+          fontSize={78}
+          fontWeight={700}
+          textAnchor="middle"
+          fill="#1b2230"
+          fontFamily="Arial, sans-serif"
+        >
+          {rackName}
+        </text>
+        <text
+          x={(geo.rackLeft + geo.rackRight) / 2}
+          y={top - 18}
+          fontSize={44}
+          textAnchor="middle"
+          fill="#5f6b7d"
+          fontFamily="Arial, sans-serif"
+          letterSpacing={6}
+        >
+          {face === 'rear' ? 'REAR VIEW' : 'FRONT VIEW'} · {heightRu}U
+        </text>
+      </g>
       {/* rack opening background */}
       <rect x={geo.rackLeft} y={top} width={geo.rackRight - geo.rackLeft} height={bottom - top} fill="#e4e7ec" />
       {geo.slots.map((s, i) =>

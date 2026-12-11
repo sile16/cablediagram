@@ -2,15 +2,17 @@ import { catalogModel, layoutCatalogModel } from '../catalog/devices';
 import type { PureFetchResult } from '../pure/client';
 import { modelDisplayName } from '../pure/url';
 import { uid } from './ids';
-import { DEFAULT_AUTO_OPTIONS, DEFAULT_VIEW, RACK_WIDTH, type Device, type DeviceRole, type Project } from './types';
+import { defaultRack } from './racks';
+import { DEFAULT_AUTO_OPTIONS, DEFAULT_RACK_ID, DEFAULT_VIEW, PROJECT_VERSION, RACK_WIDTH, type Device, type DeviceRole, type Project } from './types';
 
 export function emptyProject(name = 'New rack'): Project {
   return {
-    version: 1,
+    version: PROJECT_VERSION,
     id: uid('prj'),
     name,
     notes: '',
-    rack: { name: 'Rack 1', heightRu: 42 },
+    racks: [defaultRack()],
+    trays: [],
     devices: [],
     connections: [],
     view: { ...DEFAULT_VIEW },
@@ -19,7 +21,7 @@ export function emptyProject(name = 'New rack'): Project {
   };
 }
 
-export function createCatalogDevice(modelId: string, name: string, ru: number, role?: DeviceRole): Device {
+export function createCatalogDevice(modelId: string, name: string, ru: number, role?: DeviceRole, rackId: string = DEFAULT_RACK_ID): Device {
   const m = catalogModel(modelId);
   if (!m) throw new Error(`Unknown device model "${modelId}".`);
   const layout = layoutCatalogModel(m);
@@ -29,6 +31,7 @@ export function createCatalogDevice(modelId: string, name: string, ru: number, r
     role: role ?? m.roles[0] ?? 'other',
     kind: 'catalog',
     model: m.id,
+    rackId,
     ru,
     heightRu: m.heightRu,
     width: layout.width,
@@ -38,13 +41,14 @@ export function createCatalogDevice(modelId: string, name: string, ru: number, r
   };
 }
 
-export function createPureDevice(r: PureFetchResult, name: string, ru: number): Device {
+export function createPureDevice(r: PureFetchResult, name: string, ru: number, rackId: string = DEFAULT_RACK_ID): Device {
   return {
     id: uid('dev'),
     name,
     role: 'array',
     kind: 'pure',
     model: r.source.model,
+    rackId,
     ru,
     heightRu: r.source.ru,
     width: r.width || RACK_WIDTH,
@@ -57,7 +61,7 @@ export function createPureDevice(r: PureFetchResult, name: string, ru: number): 
 
 /** Swap a catalog device to another model, keeping id/name/position; ports re-generated. */
 export function changeCatalogModel(d: Device, modelId: string): Device {
-  const fresh = createCatalogDevice(modelId, d.name, d.ru, d.role);
+  const fresh = createCatalogDevice(modelId, d.name, d.ru, d.role, d.rackId);
   return { ...fresh, id: d.id, portsFace: d.portsFace };
 }
 

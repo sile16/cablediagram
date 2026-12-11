@@ -5,7 +5,8 @@ import { portDisplayName, resolveEndpoint } from '../cabling/validate';
 import { formatLength } from '../cabling/lengths';
 import { cableLengths } from '../layout3d/model3d';
 import { naturalCompare } from '../model/ids';
-import type { Connection, PortDef, Project } from '../model/types';
+import { rackOf } from '../model/racks';
+import type { Connection, Device, PortDef, Project } from '../model/types';
 
 const ROLE_NAME: Record<string, string> = {
   array: 'storage',
@@ -59,6 +60,8 @@ const CAT_ORDER = new Map(CATEGORIES.map((c, i) => [c.id, i]));
 export function buildPortMap(project: Project): PortMapRow[] {
   const rows: (PortMapRow & { sortA: string; sortCat: number })[] = [];
   const lengths = cableLengths(project);
+  // With several racks the RU column names the rack too.
+  const where = (d: Device) => (project.racks.length > 1 ? `${rackOf(project, d).name} U${d.ru}` : `U${d.ru}`);
   for (const c of project.connections) {
     const ra = resolveEndpoint(project, c.a);
     const rb = resolveEndpoint(project, c.b);
@@ -70,12 +73,12 @@ export function buildPortMap(project: Project): PortMapRow[] {
       categoryId: c.category,
       fabric: c.fabric ?? '',
       aDevice: ra?.device.name ?? '(missing)',
-      aRu: ra ? `U${ra.device.ru}` : '',
+      aRu: ra ? where(ra.device) : '',
       aPort: ra ? portDisplayName(ra.device, ra.port) : c.a.portId,
       aPortType: ra ? portTypeLabel(ra.port) : '',
       aOptic: opticById(c.a.optic)?.label ?? '',
       bDevice: rb?.device.name ?? '(missing)',
-      bRu: rb ? `U${rb.device.ru}` : '',
+      bRu: rb ? where(rb.device) : '',
       bPort: rb ? portDisplayName(rb.device, rb.port) : c.b.portId,
       bPortType: rb ? portTypeLabel(rb.port) : '',
       bOptic: opticById(c.b.optic)?.label ?? '',

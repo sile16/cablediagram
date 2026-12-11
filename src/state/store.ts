@@ -6,10 +6,16 @@ import { loadPureImages, type PureImage } from '../pure/client';
 import { fetchPureDevice } from '../pure/client';
 import { pruneDanglingConnections } from './operations';
 
-export type Selection = { type: 'device'; id: string } | { type: 'connection'; id: string } | { type: 'port'; deviceId: string; portId: string } | null;
+export type Selection =
+  | { type: 'device'; id: string }
+  | { type: 'connection'; id: string }
+  | { type: 'port'; deviceId: string; portId: string }
+  | { type: 'rack'; id: string }
+  | { type: 'tray'; id: string }
+  | null;
 
 export type Tool = 'select' | 'connect';
-export type MainView = 'diagram' | '3d' | 'portmap' | 'bom' | 'issues';
+export type MainView = 'diagram' | 'floor' | '3d' | 'portmap' | 'bom' | 'issues';
 
 export interface Toast {
   id: number;

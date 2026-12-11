@@ -14,7 +14,7 @@ vi.mock('../pure/client', () => ({
   }),
 }));
 
-const AUTOSAVE_KEY = 'cablediagram:project:v1';
+const AUTOSAVE_KEY = 'cablediagram:project:v2';
 
 function sharedRack() {
   const p = standardProject();
@@ -111,7 +111,7 @@ describe('opening share links', () => {
 
   it('a damaged link falls back to the local project in edit mode', async () => {
     saveAutosave(localRack());
-    history.replaceState(null, '', '/#view&s=2z.damaged');
+    history.replaceState(null, '', '/#view&s=3z.damaged');
     await openInitialProject();
     const s = store.getState();
     expect(s.readOnly).toBe(false);

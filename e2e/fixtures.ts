@@ -83,7 +83,7 @@ export async function getShareLink(page: Page, mode: 'Edit a copy' | 'View only'
   const dialog = page.getByTestId('share-dialog');
   await dialog.getByRole('radio', { name: mode }).click();
   const input = dialog.getByTestId('share-link');
-  await expect(input).toHaveValue(mode === 'View only' ? /#view&s=2z\./ : /#s=2z\./);
+  await expect(input).toHaveValue(mode === 'View only' ? /#view&s=3z\./ : /#s=3z\./);
   const url = await input.inputValue();
   await page.getByRole('button', { name: 'Done' }).click();
   return url;

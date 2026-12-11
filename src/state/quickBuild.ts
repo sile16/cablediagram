@@ -46,7 +46,8 @@ export interface QuickBuildResult {
 export async function quickBuild(cfg: QuickBuildConfig): Promise<QuickBuildResult> {
   const pure = await fetchPureDevice(storageUrl(cfg.storage));
   const project = emptyProject(cfg.projectName.trim() || 'New rack');
-  project.rack.heightRu = cfg.rackHeight;
+  const rack = project.racks[0]!;
+  rack.heightRu = cfg.rackHeight;
   project.autoOptions = { ...cfg.auto };
 
   const devices: Device[] = [
@@ -63,7 +64,7 @@ export async function quickBuild(cfg: QuickBuildConfig): Promise<QuickBuildResul
   }
   project.devices = devices;
 
-  const placement = autoArrange(devices, project.rack.heightRu);
+  const placement = autoArrange(devices, rack.heightRu);
   for (const d of devices) d.ru = placement.get(d.id) ?? d.ru;
 
   const result = autoCable(project, project.autoOptions);
@@ -71,6 +72,6 @@ export async function quickBuild(cfg: QuickBuildConfig): Promise<QuickBuildResul
 
   const notes = [...pure.notes, ...result.notes];
   const needed = devices.reduce((s, d) => s + d.heightRu, 0);
-  if (needed > project.rack.heightRu) notes.push(`The equipment needs ${needed}U but the rack is ${project.rack.heightRu}U.`);
+  if (needed > rack.heightRu) notes.push(`The equipment needs ${needed}U but the rack is ${rack.heightRu}U.`);
   return { project, notes, pure };
 }
