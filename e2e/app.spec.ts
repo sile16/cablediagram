@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
-import { buildRack, cableCount, expect, test } from './fixtures';
+import { buildRack, cableCount, expect, FA_ETH, FA_FC, FB_XFM, prdLink, setStorage, test } from './fixtures';
 
 const layerCount = async (page: Page, label: string) => {
   await page.getByTestId('left-tab-layers').click();
@@ -12,9 +12,14 @@ test.beforeEach(async ({ page, errors: _errors }) => {
   await page.goto('/');
 });
 
-test('empty state offers the quick build', async ({ page }) => {
+test('empty state points to purerackdiagram and to pasting a link', async ({ page }) => {
   await expect(page.getByTestId('quick-build')).toBeVisible();
-  await expect(page.getByTestId('build-rack')).toBeEnabled();
+  await expect(page.getByTestId('empty-prd')).toHaveAttribute('href', /purerackdiagram\/ui/);
+  await page.getByTestId('empty-build').click();
+  await expect(page.locator('#qb-url')).toBeFocused();
+  // Building without a link says what to do.
+  await page.getByTestId('build-rack').click();
+  await expect(page.getByTestId('quick-build')).toContainText('Paste a purerackdiagram link first');
 });
 
 test('quick build cables a FlashArray FC rack with no issues', async ({ page }) => {
@@ -46,7 +51,7 @@ test('patch panel replaces FC switches', async ({ page }) => {
 });
 
 test('Ethernet array onto QSFP-only switches uses breakouts', async ({ page }) => {
-  await page.getByRole('radiogroup', { name: 'Host protocol' }).getByRole('radio', { name: 'Ethernet' }).click();
+  await setStorage(page, FA_ETH);
   await page.getByLabel('Data switch model', { exact: true }).selectOption('32-port QSFP');
   await expect(page.getByLabel('Data switch model option')).toHaveValue('eth-32x100g');
   await expect(page.getByText('e.g. Arista 7050CX3-32S')).toBeVisible();
@@ -58,8 +63,7 @@ test('Ethernet array onto QSFP-only switches uses breakouts', async ({ page }) =
 });
 
 test('FlashBlade with external fabric modules', async ({ page }) => {
-  await page.getByRole('radiogroup', { name: 'Storage source' }).getByRole('radio', { name: 'FlashBlade' }).click();
-  await page.getByText('External fabric modules').click();
+  await setStorage(page, FB_XFM);
   await buildRack(page);
   expect(await layerCount(page, 'Uplink / Interconnect')).toBeGreaterThan(0);
 });
@@ -165,7 +169,10 @@ test('share link opens a copy of the rack', async ({ page, context }) => {
   await expect(other.locator('[data-conn-id]')).toHaveCount(n);
 });
 
-test('empty-state button builds with the current settings', async ({ page }) => {
+test('empty-state button rebuilds from the last link', async ({ page }) => {
+  await page.evaluate((url) => localStorage.setItem('cablediagram:quickbuild:v2', JSON.stringify({ url })), prdLink(FA_FC));
+  await page.reload();
+  await expect(page.getByTestId('empty-build')).toHaveText('Build with the last link');
   await page.getByTestId('empty-build').click();
   await expect(page.locator('.busy')).toHaveCount(0, { timeout: 30_000 });
   await expect(page.locator('[data-conn-id]').first()).toBeVisible();
@@ -189,8 +196,7 @@ test('connect tool refuses incompatible ports', async ({ page }) => {
 });
 
 test('switch families offer speed / cage options, and patch panels come in sizes', async ({ page }) => {
-  await page.getByRole('radiogroup', { name: 'Storage source' }).getByRole('radio', { name: 'FlashBlade' }).click();
-  await page.getByText('External fabric modules').click();
+  await setStorage(page, FB_XFM);
   await page.getByLabel('Data switch model', { exact: true }).selectOption('32-port QSFP');
   await page.getByLabel('Data switch model option').selectOption('eth-32x800g-osfp');
   await expect(page.getByText('e.g. Arista 7060X6-32PE')).toBeVisible();
@@ -232,4 +238,45 @@ test('3D model shows the rack with estimated cable lengths, and lengths flow int
   await page.getByTestId('main-tab-portmap').click();
   await page.getByTestId('portmap').locator('tbody tr').first().click();
   await expect(page.getByTestId('length-estimate')).toContainText('Estimated run');
+});
+
+test.describe('links from purerackdiagram', () => {
+  test('with no project, builds a cabled rack around the system', async ({ page }) => {
+    await page.goto(`/#prd=${encodeURIComponent(prdLink(FA_FC))}`);
+    await expect(page.locator('.busy')).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.locator('[data-conn-id]').first()).toBeVisible();
+    await expect(page.getByTestId('rack-group-Rack 1').or(page.locator('body'))).toContainText('FA-X70R4');
+    // The link is consumed, and Quick build now holds it for rebuilding.
+    expect(page.url()).not.toContain('prd=');
+    await page.getByTestId('left-tab-build').click();
+    await expect(page.locator('#qb-url')).toHaveValue(/model=fa-x70r4&protocol=fc/);
+  });
+
+  test('with a project, asks where it goes: a new rack in the current project', async ({ page }) => {
+    await buildRack(page);
+    const before = await cableCount(page);
+    // Same page, new hash: the app reloads to open it.
+    await page.goto(`/#prd=${encodeURIComponent(prdLink(FA_ETH))}`);
+    await expect(page.getByRole('dialog')).toContainText('FA-X70R4 from purerackdiagram');
+    await page.getByRole('dialog').getByLabel('Rack').selectOption({ label: 'New rack' });
+    await page.getByTestId('incoming-add').click();
+    await expect(page.getByTestId('rack-group-Rack 2')).toContainText('FA-X70R4-2');
+    await expect.poll(() => cableCount(page)).toBeGreaterThan(before);
+  });
+
+  test('with a project, can start a new project instead', async ({ page }) => {
+    await buildRack(page);
+    await page.goto(`/#prd=${encodeURIComponent(prdLink(FB_XFM))}`);
+    await page.getByRole('dialog').getByRole('radio', { name: 'New project' }).click();
+    await page.getByTestId('incoming-new').click();
+    await expect(page.locator('.busy')).toHaveCount(0, { timeout: 30_000 });
+    await page.getByTestId('left-tab-devices').click();
+    await expect(page.getByTestId('devices-panel')).toContainText('FB-S200R2');
+    await expect(page.getByTestId('devices-panel')).not.toContainText('FA-X70R4');
+  });
+
+  test('refuses links to other hosts', async ({ page }) => {
+    await page.goto(`/#prd=${encodeURIComponent('https://example.com/rackdiagram?model=fa-x70r4')}`);
+    await expect(page.locator('.toast.error')).toContainText('not from purerackdiagram');
+  });
 });

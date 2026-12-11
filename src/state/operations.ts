@@ -7,7 +7,10 @@ import { cable as cableById } from '../catalog/media';
 import { chooseBreakoutMedia, chooseMedia } from '../cabling/media';
 import { isBreakoutPair, portsCompatible } from '../cabling/autocable';
 import { portKey, resolveEndpoint, validateConnection } from '../cabling/validate';
+import { createPureDevice, pureDefaultName } from '../model/factory';
 import { uid } from '../model/ids';
+import { findFreeRu } from '../model/rack';
+import type { PureFetchResult } from '../pure/client';
 import { rackDims } from '../model/physical';
 import { defaultTrayHeightMm, devicesInRack, newRack, nextRackName, nextRackPlacement, nextTrayName } from '../model/racks';
 import type { CableTray, CategoryId, Connection, Device, Endpoint, FloorPoint, PortDef, Project, Rack } from '../model/types';
@@ -202,4 +205,22 @@ export function isPortUsed(project: Project, deviceId: string, portId: string): 
 
 export function isBreakout(conn: Connection): boolean {
   return !!cableById(conn.cable)?.breakoutLanes;
+}
+
+/**
+ * Add a Pure system fetched from purerackdiagram to a rack (or to a new rack, `'new'`), at the
+ * highest free space. Returns the device, or why it can't be placed.
+ */
+export function addPureSystem(project: Project, r: PureFetchResult, rackId: string | 'new'): { device: Device } | { error: string } {
+  const rack = rackId === 'new' ? addRack(project) : (project.racks.find((x) => x.id === rackId) ?? project.racks[0]!);
+  if (rackId === 'new') rack.heightRu = Math.max(rack.heightRu, r.source.ru);
+  const ru = findFreeRu(devicesInRack(project, rack.id), r.source.ru, rack.heightRu, { fromTop: true });
+  if (ru === undefined) return { error: `No free ${r.source.ru}U space in ${rack.name}.` };
+  const name = pureDefaultName(
+    r.source.model,
+    project.devices.map((d) => d.name),
+  );
+  const device = createPureDevice(r, name, ru, rack.id);
+  project.devices.push(device);
+  return { device };
 }

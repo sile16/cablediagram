@@ -8,15 +8,12 @@ import { createCatalogDevice, createPureDevice, emptyProject, pureDefaultName } 
 import { autoArrange } from '../model/rack';
 import type { AutoCableOptions, Device, DeviceRole, Project } from '../model/types';
 import { fetchPureDevice, type PureFetchResult } from '../pure/client';
-import { buildFaUrl, buildFbUrl } from '../pure/url';
 
 export interface QuickBuildConfig {
   projectName: string;
   rackHeight: number;
-  storage:
-    | { source: 'fa'; model: string; protocol: 'fc' | 'eth'; addoncards: string; datapacks: string }
-    | { source: 'fb'; model: string; blades: number; dfmCount: number; dfmSize: string; xfm: boolean }
-    | { source: 'url'; url: string };
+  /** Storage comes from purerackdiagram: its link. */
+  storage: { source: 'url'; url: string };
   arrayCount: number;
   mgmt: { count: 0 | 1 | 2; model: string };
   san: { kind: 'none' | 'fc-switch' | 'patch'; count: 1 | 2; model: string };
@@ -25,9 +22,7 @@ export interface QuickBuildConfig {
 }
 
 export function storageUrl(c: QuickBuildConfig['storage']): string {
-  if (c.source === 'url') return c.url;
-  if (c.source === 'fa') return buildFaUrl({ model: c.model, protocol: c.protocol, addoncards: c.addoncards, datapacks: c.datapacks });
-  return buildFbUrl({ model: c.model, blades: c.blades, dfmCount: c.dfmCount, dfmSize: c.dfmSize, xfm: c.xfm });
+  return c.url;
 }
 
 function switchesOf(role: DeviceRole, count: number, model: string, prefix?: string): Device[] {
@@ -43,8 +38,9 @@ export interface QuickBuildResult {
   pure: PureFetchResult;
 }
 
-export async function quickBuild(cfg: QuickBuildConfig): Promise<QuickBuildResult> {
-  const pure = await fetchPureDevice(storageUrl(cfg.storage));
+/** Build the rack. `fetched` reuses a device already loaded from purerackdiagram (an incoming link). */
+export async function quickBuild(cfg: QuickBuildConfig, fetched?: PureFetchResult): Promise<QuickBuildResult> {
+  const pure = fetched ?? (await fetchPureDevice(storageUrl(cfg.storage)));
   const project = emptyProject(cfg.projectName.trim() || 'New rack');
   const rack = project.racks[0]!;
   rack.heightRu = cfg.rackHeight;

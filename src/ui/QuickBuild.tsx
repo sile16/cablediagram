@@ -1,81 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { DEFAULT_AUTO_OPTIONS, type AutoCableOptions } from '../model/types';
-import { FA_ADDON_CARDS, FA_MODELS, FB_MODELS, parsePureUrl, PureUrlError } from '../pure/url';
-import { quickBuild, type QuickBuildConfig } from '../state/quickBuild';
+import type { AutoCableOptions } from '../model/types';
+import { familyOf, parsePureUrl, PRD_UI, PureUrlError } from '../pure/url';
+import { quickBuild } from '../state/quickBuild';
+import { formToConfig, loadQuickBuildPrefs, QUICK_BUILD_PREFS_EVENT, saveQuickBuildPrefs, withNetworkFor, type QuickBuildForm } from '../state/quickBuildPrefs';
 import { store, useStore } from '../state/store';
 import { ModelPicker } from './ModelPicker';
 import { Check, Field, Modal, Select, Seg, type Option } from './common';
 import { DATA_MEDIA_OPTIONS } from './routingOptions';
 
-const PREFS_KEY = 'cablediagram:quickbuild:v1';
-
-/** Dispatch on window to run Quick build with the panel's current settings. */
 export const QUICK_BUILD_EVENT = 'cablediagram:quick-build';
-
-type StorageSource = 'fa' | 'fb' | 'url';
-
-interface Form {
-  projectName: string;
-  rackHeight: number;
-  source: StorageSource;
-  faModel: string;
-  protocol: 'fc' | 'eth';
-  addoncards: string[];
-  datapacks: string;
-  fbModel: string;
-  blades: number;
-  dfmCount: number;
-  dfmSize: string;
-  xfm: boolean;
-  url: string;
-  arrayCount: number;
-  mgmtCount: 0 | 1 | 2;
-  mgmtModel: string;
-  sanKind: 'none' | 'fc-switch' | 'patch';
-  sanCount: 1 | 2;
-  fcModel: string;
-  patchModel: string;
-  dataCount: 0 | 1 | 2;
-  dataModel: string;
-  auto: AutoCableOptions;
-}
-
-const DEFAULT_FORM: Form = {
-  projectName: 'New rack',
-  rackHeight: 42,
-  source: 'fa',
-  faModel: 'fa-x70r4',
-  protocol: 'fc',
-  addoncards: [],
-  datapacks: '',
-  fbModel: 'fb-s200r2',
-  blades: 10,
-  dfmCount: 2,
-  dfmSize: '48',
-  xfm: false,
-  url: '',
-  arrayCount: 1,
-  mgmtCount: 2,
-  mgmtModel: 'mgmt-48x1g-4x10g',
-  sanKind: 'fc-switch',
-  sanCount: 2,
-  fcModel: 'fc-48x32g',
-  patchModel: 'pp-24lc',
-  dataCount: 2,
-  dataModel: 'eth-48x25g-8x100g',
-  auto: { ...DEFAULT_AUTO_OPTIONS },
-};
-
-function loadPrefs(): Form {
-  try {
-    const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) return DEFAULT_FORM;
-    const v = JSON.parse(raw) as Partial<Form>;
-    return { ...DEFAULT_FORM, ...v, auto: { ...DEFAULT_AUTO_OPTIONS, ...(v.auto ?? {}) } };
-  } catch {
-    return DEFAULT_FORM;
-  }
-}
 
 const PORT_LIMITS: Option<number>[] = [
   { value: 0, label: 'All eligible ports' },
@@ -88,34 +21,21 @@ const PORT_LIMITS: Option<number>[] = [
 const MEDIA = DATA_MEDIA_OPTIONS;
 
 export function QuickBuild() {
-  const [f, setF] = useState<Form>(loadPrefs);
+  const [f, setF] = useState<QuickBuildForm>(loadQuickBuildPrefs);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const busy = useStore((s) => s.busy);
   const hasDevices = useStore((s) => s.project.devices.length > 0);
 
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
+  const set = <K extends keyof QuickBuildForm>(k: K, v: QuickBuildForm[K]) => setF((x) => ({ ...x, [k]: v }));
   const setAuto = <K extends keyof AutoCableOptions>(k: K, v: AutoCableOptions[K]) => setF((x) => ({ ...x, auto: { ...x.auto, [k]: v } }));
 
-  const isFa = f.source === 'fa' || (f.source === 'url' && !/model=fb/i.test(f.url));
-  const fcRelevant = f.source !== 'fb';
-
-  const onSourceChange = (source: StorageSource) => {
-    setF((x) => ({
-      ...x,
-      source,
-      // Sensible network defaults per product.
-      ...(source === 'fb' ? { sanKind: 'none' as const, dataModel: 'eth-32x100g' } : {}),
-      ...(source === 'fa' && x.protocol === 'fc' ? { sanKind: 'fc-switch' as const } : {}),
-    }));
-  };
-
-  const onProtocol = (protocol: 'fc' | 'eth') => {
-    setF((x) => ({ ...x, protocol, sanKind: protocol === 'fc' ? 'fc-switch' : 'none' }));
-  };
+  const modelMatch = /[?&]model=([^&#\s]+)/i.exec(f.url);
+  const isFa = !modelMatch || familyOf(modelMatch[1]!) === 'fa';
+  const fcRelevant = isFa;
 
   const urlError = (() => {
-    if (f.source !== 'url' || !f.url.trim()) return null;
+    if (!f.url.trim()) return null;
     try {
       parsePureUrl(f.url);
       return null;
@@ -127,31 +47,12 @@ export function QuickBuild() {
   const build = async () => {
     setConfirm(false);
     setError(null);
-    if (f.source === 'url' && (!f.url.trim() || urlError)) {
-      setError(urlError ?? 'Paste a purerackdiagram link first.');
+    if (!f.url.trim() || urlError) {
+      setError(urlError ?? 'Paste a purerackdiagram link first, or use its "Cable this rack" button.');
       return;
     }
-    try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify(f));
-    } catch {
-      // ignore
-    }
-    const storage: QuickBuildConfig['storage'] =
-      f.source === 'fa'
-        ? { source: 'fa', model: f.faModel, protocol: f.protocol, addoncards: f.addoncards.join(','), datapacks: f.datapacks }
-        : f.source === 'fb'
-          ? { source: 'fb', model: f.fbModel, blades: f.blades, dfmCount: f.dfmCount, dfmSize: f.dfmSize, xfm: f.xfm }
-          : { source: 'url', url: f.url };
-    const cfg: QuickBuildConfig = {
-      projectName: f.projectName,
-      rackHeight: f.rackHeight,
-      storage,
-      arrayCount: f.arrayCount,
-      mgmt: { count: f.mgmtCount, model: f.mgmtModel },
-      san: { kind: fcRelevant ? f.sanKind : 'none', count: f.sanCount, model: f.sanKind === 'patch' ? f.patchModel : f.fcModel },
-      data: { count: f.dataCount, model: f.dataModel },
-      auto: f.auto,
-    };
+    saveQuickBuildPrefs(f);
+    const cfg = formToConfig(f);
     const s = store.getState();
     s.setBusy('Loading from purerackdiagram and cabling the rack…');
     try {
@@ -170,6 +71,13 @@ export function QuickBuild() {
     }
   };
 
+  // An incoming purerackdiagram link saved new settings: show them.
+  useEffect(() => {
+    const onPrefs = () => setF(loadQuickBuildPrefs());
+    window.addEventListener(QUICK_BUILD_PREFS_EVENT, onPrefs);
+    return () => window.removeEventListener(QUICK_BUILD_PREFS_EVENT, onPrefs);
+  }, []);
+
   // The empty-state call to action builds with the current settings.
   const buildRef = useRef(build);
   useEffect(() => {
@@ -181,134 +89,46 @@ export function QuickBuild() {
     return () => window.removeEventListener(QUICK_BUILD_EVENT, onRequest);
   }, []);
 
-  const toggleCard = (card: string) => set('addoncards', f.addoncards.includes(card) ? f.addoncards.filter((c) => c !== card) : [...f.addoncards, card]);
-
   return (
     <div className="panel-body" data-testid="quick-build">
       <p className="muted small" style={{ marginTop: 0, lineHeight: 1.45 }}>
-        Pick the storage and network. Every port is placed and cabled automatically. You can then move ports, rename devices and export the port map.
+        Bring in the storage from purerackdiagram and pick the network. Every port is placed and cabled automatically. You can then move ports, rename devices
+        and export the port map.
       </p>
 
       <div className="section">
         <h3>
           <span className="num">1</span> Storage
         </h3>
-        <Field label="Source">
-          <Seg<StorageSource>
-            ariaLabel="Storage source"
-            value={f.source}
-            onChange={onSourceChange}
-            options={[
-              { value: 'fa', label: 'FlashArray' },
-              { value: 'fb', label: 'FlashBlade' },
-              { value: 'url', label: 'Paste link', title: 'Paste a purerackdiagram share link' },
-            ]}
+        <Field
+          label="purerackdiagram link"
+          htmlFor="qb-url"
+          hint={
+            <>
+              Design the FlashArray or FlashBlade in{' '}
+              <a href={PRD_UI} target="_blank" rel="noreferrer">
+                purerackdiagram
+              </a>{' '}
+              and click <strong>Cable this rack</strong>, or paste the image URL shown under its diagram here.
+            </>
+          }
+        >
+          <textarea
+            id="qb-url"
+            className={`input mono${urlError ? ' invalid' : ''}`}
+            rows={3}
+            value={f.url}
+            placeholder="https://…/rackdiagram?model=fa-x70r4&protocol=fc&…"
+            onChange={(e) => {
+              const url = e.target.value;
+              setF((x) => withNetworkFor(x, url));
+            }}
           />
+          {urlError && <div className="note error">{urlError}</div>}
         </Field>
-        {f.source === 'fa' && (
-          <>
-            <div className="row">
-              <Field label="Model" htmlFor="qb-fa-model">
-                <Select
-                  id="qb-fa-model"
-                  value={f.faModel}
-                  onChange={(v) => set('faModel', v)}
-                  options={FA_MODELS.flatMap((g) => g.models.map((m) => ({ value: m, label: m.toUpperCase(), group: g.group })))}
-                />
-              </Field>
-              <Field label="Host protocol">
-                <Seg
-                  ariaLabel="Host protocol"
-                  value={f.protocol}
-                  onChange={onProtocol}
-                  options={[
-                    { value: 'fc', label: 'FC' },
-                    { value: 'eth', label: 'Ethernet' },
-                  ]}
-                />
-              </Field>
-            </div>
-            <Field label="Add-on cards (optional)" hint="Adds PCIe cards on top of the model defaults, same as purerackdiagram.">
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {FA_ADDON_CARDS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className={`chip${f.addoncards.includes(c) ? '' : ' off'}`}
-                    aria-pressed={f.addoncards.includes(c)}
-                    onClick={() => toggleCard(c)}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-            </Field>
-            <Field label="Datapacks (optional)" hint='Leave blank for the default. Use "-" to add shelves, e.g. 63-63.' htmlFor="qb-dp">
-              <input id="qb-dp" className="input mono" value={f.datapacks} placeholder="default" onChange={(e) => set('datapacks', e.target.value)} />
-            </Field>
-          </>
-        )}
-        {f.source === 'fb' && (
-          <>
-            <Field label="Model" htmlFor="qb-fb-model">
-              <Select
-                id="qb-fb-model"
-                value={f.fbModel}
-                onChange={(v) => set('fbModel', v)}
-                options={FB_MODELS.map((m) => ({ value: m, label: m.toUpperCase() }))}
-              />
-            </Field>
-            <div className="row">
-              <Field label="Blades" htmlFor="qb-blades">
-                <input
-                  id="qb-blades"
-                  className="input"
-                  type="number"
-                  min={7}
-                  max={10 * 10}
-                  value={f.blades}
-                  onChange={(e) => set('blades', Math.max(1, Number(e.target.value) || 7))}
-                />
-              </Field>
-              <Field label="DFMs / blade">
-                <Select
-                  ariaLabel="DFMs per blade"
-                  value={f.dfmCount}
-                  onChange={(v) => set('dfmCount', v)}
-                  options={[1, 2, 3, 4].map((n) => ({ value: n, label: String(n) }))}
-                />
-              </Field>
-              <Field label="DFM TB">
-                <Select
-                  ariaLabel="DFM size"
-                  value={f.dfmSize}
-                  onChange={(v) => set('dfmSize', v)}
-                  options={['24', '37.5', '48', '75', '150', '300'].map((n) => ({ value: n, label: n }))}
-                />
-              </Field>
-            </div>
-            <Check checked={f.xfm} onChange={(v) => set('xfm', v)}>
-              External fabric modules (XFM pair)
-            </Check>
-          </>
-        )}
-        {f.source === 'url' && (
-          <Field
-            label="purerackdiagram link"
-            htmlFor="qb-url"
-            hint={<>Build the device in purerackdiagram, then copy the image URL shown under the diagram. Front-face links are fine: both faces are loaded.</>}
-          >
-            <textarea
-              id="qb-url"
-              className={`input mono${urlError ? ' invalid' : ''}`}
-              rows={3}
-              value={f.url}
-              placeholder="https://…/rackdiagram?model=fa-x70r4&protocol=fc&…"
-              onChange={(e) => set('url', e.target.value)}
-            />
-            {urlError && <div className="note error">{urlError}</div>}
-          </Field>
-        )}
+        <a className="btn small" href={PRD_UI} target="_blank" rel="noreferrer" data-testid="open-prd">
+          Open purerackdiagram ↗
+        </a>
         <Field label="Number of identical systems">
           <Seg
             ariaLabel="Number of systems"

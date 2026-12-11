@@ -7,6 +7,7 @@
  * stays untouched until they choose "Make an editable copy".
  */
 
+import { openIncoming, parseIncomingHash } from './incoming';
 import { backupAutosave, loadAutosave, saveAutosave } from './persistence';
 import { decodeShareLink, parseShareHash } from './share';
 import { store } from './store';
@@ -24,6 +25,8 @@ export async function openInitialProject(): Promise<void> {
   if (!link) {
     const local = loadAutosave();
     if (local) s.loadProject(local);
+    const incoming = parseIncomingHash(location.hash);
+    if (incoming) await openIncoming(incoming, clearHash);
     return;
   }
 
@@ -72,10 +75,10 @@ export function startAutosave(): () => void {
   };
 }
 
-/** Opening another share link in this tab (pasting it into the address bar) only changes the hash: reload to open it. */
+/** Opening another share or purerackdiagram link in this tab only changes the hash: reload to open it. */
 export function watchShareLinks(): () => void {
   const onHash = () => {
-    if (parseShareHash(location.hash)) location.reload();
+    if (parseShareHash(location.hash) || parseIncomingHash(location.hash)) location.reload();
   };
   window.addEventListener('hashchange', onHash);
   return () => window.removeEventListener('hashchange', onHash);

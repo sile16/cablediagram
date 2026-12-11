@@ -100,7 +100,21 @@ export const test = base.extend<{ errors: string[] }>({
 
 export { expect };
 
+/** The purerackdiagram API (mocked by mockPureApi). */
+export const PRD_API = 'https://61fuj0h54e.execute-api.us-east-1.amazonaws.com/default/rackdiagram';
+export const FA_FC = 'model=fa-x70r4&protocol=fc';
+export const FA_ETH = 'model=fa-x70r4&protocol=eth';
+export const FB_XFM = 'model=fb-s200r2&no_of_blades=10&no_of_drives_per_blade=2&drive_size=48&xfm=TRUE&xfm_model=8400';
+export const prdLink = (query: string) => `${PRD_API}?${query}`;
+
+/** Put a purerackdiagram link into Quick build (network defaults follow the storage). */
+export async function setStorage(page: Page, query: string) {
+  await page.locator('#qb-url').fill(prdLink(query));
+}
+
+/** Quick build with the link in the panel (a FlashArray FC by default). */
 export async function buildRack(page: Page) {
+  if (!(await page.locator('#qb-url').inputValue())) await setStorage(page, FA_FC);
   await page.getByTestId('build-rack').click();
   const replace = page.getByRole('button', { name: 'Replace rack' });
   if (await replace.isVisible().catch(() => false)) await replace.click();

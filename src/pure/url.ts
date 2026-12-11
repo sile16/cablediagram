@@ -13,6 +13,9 @@ import type { Face } from '../model/types';
 export const PRD_API: string =
   (import.meta.env?.VITE_PRD_API as string | undefined) ?? 'https://61fuj0h54e.execute-api.us-east-1.amazonaws.com/default/rackdiagram';
 
+/** purerackdiagram's web UI, where storage systems are designed (its "Cable this rack" button links back here). */
+export const PRD_UI: string = (import.meta.env?.VITE_PRD_UI as string | undefined) ?? 'https://sile16.github.io/purerackdiagram/ui/';
+
 /** Params that control output format rather than the hardware; stripped from stored URLs. */
 const OUTPUT_PARAMS = ['json', 'json_only', 'vssx', 'individual', 'ports', 'face'];
 
@@ -87,98 +90,6 @@ export function jsonUrl(canonicalUrl: string, face: Face): string {
   u.searchParams.set('json', 'True');
   return u.toString();
 }
-
-export interface FaBuildParams {
-  model: string;
-  protocol: 'fc' | 'eth';
-  datapacks?: string;
-  addoncards?: string;
-}
-
-export function buildFaUrl(p: FaBuildParams): string {
-  const q = new URLSearchParams();
-  q.set('model', p.model);
-  q.set('protocol', p.protocol);
-  q.set('face', 'back');
-  if (p.datapacks?.trim()) q.set('datapacks', p.datapacks.trim());
-  if (p.addoncards?.trim()) q.set('addoncards', p.addoncards.trim().replace(/\s+/g, ''));
-  return `${PRD_API}?${q.toString()}`;
-}
-
-export interface FbBuildParams {
-  model: string;
-  blades: number;
-  dfmCount: number;
-  dfmSize: string;
-  xfm: boolean;
-}
-
-export function buildFbUrl(p: FbBuildParams): string {
-  const q = new URLSearchParams();
-  q.set('model', p.model);
-  q.set('face', 'back');
-  q.set('no_of_blades', String(p.blades));
-  q.set('no_of_drives_per_blade', String(p.dfmCount));
-  q.set('drive_size', p.dfmSize);
-  if (p.xfm) {
-    q.set('xfm', 'TRUE');
-    q.set('xfm_model', '8400');
-  }
-  return `${PRD_API}?${q.toString()}`;
-}
-
-/** Model lists mirror purerackdiagram's UI (ui/CONFIG.js). Current generations first. */
-export const FA_MODELS: { group: string; models: string[] }[] = [
-  {
-    group: 'FlashArray//X',
-    models: [
-      'fa-x20r5',
-      'fa-x50r5',
-      'fa-x70r5',
-      'fa-x90r5',
-      'fa-x20r4b',
-      'fa-x50r4b',
-      'fa-x70r4b',
-      'fa-x90r4b',
-      'fa-x20r4',
-      'fa-x50r4',
-      'fa-x70r4',
-      'fa-x90r4',
-      'fa-rx20',
-    ],
-  },
-  { group: 'FlashArray//XL', models: ['fa-xl130r5', 'fa-xl170r5', 'fa-xl190r5', 'fa-xl130r1', 'fa-xl170r1'] },
-  {
-    group: 'FlashArray//C',
-    models: ['fa-c50r5', 'fa-c70r5', 'fa-c90r5', 'fa-c50r4b', 'fa-c70r4b', 'fa-c90r4b', 'fa-c50r4', 'fa-c70r4', 'fa-c90r4', 'fa-rc20', 'fa-c20'],
-  },
-  { group: 'FlashArray//E', models: ['fa-Er1b', 'fa-Er1'] },
-  {
-    group: 'Previous generations',
-    models: [
-      'fa-x10r3',
-      'fa-x20r3',
-      'fa-x50r3',
-      'fa-x70r3',
-      'fa-x90r3',
-      'fa-c40r3',
-      'fa-c60r3',
-      'fa-x10r2',
-      'fa-x20r2',
-      'fa-x50r2',
-      'fa-x70r2',
-      'fa-x90r2',
-      'fa-m10r2',
-      'fa-m20r2',
-      'fa-m50r2',
-      'fa-m70r2',
-    ],
-  },
-];
-
-export const FB_MODELS: string[] = ['fb-s200r2', 'fb-s500r2', 'fb-s100r1', 'fb-s200r1', 'fb-s500r1', 'fb-er2', 'fb-er1', 'fb-e'];
-
-export const FA_ADDON_CARDS = ['2fc', '4fc', '2ethbaset', '2eth', '2eth25roce', '4eth25', '2eth40', '2eth100', '2eth100roce', '2eth200roce'];
 
 /** Display name for a model string, e.g. "fa-x70r4" -> "FA-X70R4". */
 export function modelDisplayName(model: string): string {

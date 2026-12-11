@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A client-only web app (Vite + React 19 + TypeScript + Zustand) for drawing the cabling of data-center racks: one or more racks, placed on a floor plan with overhead cable trays. It has auto-cabling for Pure Storage **FlashArray** and **FlashBlade**: pick from dropdowns in Quick build and get a cabled rack, then edit it. It is meant for customers, so changes must be production quality. There is no backend: `npm run build` produces a static `dist/` (`base: './'`, so it can be hosted from any path).
+A client-only web app (Vite + React 19 + TypeScript + Zustand) for drawing the cabling of data-center racks: one or more racks, placed on a floor plan with overhead cable trays. It has auto-cabling for Pure Storage **FlashArray** and **FlashBlade**: the system is designed in purerackdiagram's UI (we don't duplicate its builder), arrives by its "Cable this rack" link or a pasted link, and Quick build adds the switches and cables it; then edit it. It is meant for customers, so changes must be production quality. There is no backend: `npm run build` produces a static `dist/` (`base: './'`, so it can be hosted from any path).
 
 ## Commands
 
@@ -25,7 +25,7 @@ Unit tests and e2e tests never hit the network. Unit tests build Pure devices fr
 
 ## purerackdiagram integration (verified behaviour, `src/pure/`)
 
-- The "share URL" from purerackdiagram is the API URL itself: `https://61fuj0h54e.execute-api.us-east-1.amazonaws.com/default/rackdiagram?model=...`. Override the endpoint with `VITE_PRD_API`. CORS is open.
+- The "share URL" from purerackdiagram is the API URL itself: `https://61fuj0h54e.execute-api.us-east-1.amazonaws.com/default/rackdiagram?model=...`. Override the endpoint with `VITE_PRD_API` and the UI link with `VITE_PRD_UI`. CORS is open.
 - Append `&json=True` to get `{image (base64 PNG, or an S3 link when image_type === 'link'), image_size, config, ports}`. `json_only=True` skips the image.
 - **Ports are only returned for `face=back`.** URLs are normalized to back for ports; the front image is fetched separately (best effort).
 - Port `loc` is in image pixels: about 260 px per RU and 2625 px wide for rear images. Front images are wider. The diagram's world units match this (`RU_HEIGHT=260`, `RACK_WIDTH=2625`).
@@ -65,7 +65,8 @@ Data flows one way: **Project (model) → auto-cabling/validation (pure function
   - `persistence.ts`: autosave to localStorage, project files and `parseProject` (validation; refuses other versions).
   - `share.ts`: full-state share links, `#s=3z.<payload>` (edit a copy) or `#view&s=…` (view only). Format 3 is a packed JSON (racks and trays as rows, port rows against a key table, rack/device indexes, view/auto-options diffed against frozen bases, unknown fields kept in `x`). It's compressed with deflate-raw via CompressionStream and base64url (`3l.` = lz-string fallback). Pure ports are included, so links open without the API. Catalog ports regenerate from the model. Links over 32 KB aren't offered; the Share dialog offers the project file instead.
   - `session.ts`: boot (share link or autosave) and debounced autosave. View-only links set `readOnly` in the store, which refuses `commit`/undo/auto-cable and never reads or writes the autosave. "Make an editable copy" backs up the autosave first.
-  - `quickBuild.ts`: the dropdown wizard → project.
+  - `quickBuild.ts`: purerackdiagram link + network choices → cabled project; `quickBuildPrefs.ts` holds the saved form and network defaults per storage kind.
+  - `incoming.ts`: `#prd=<purerackdiagram API URL>` links (purerackdiagram's "Cable this rack" button). Only the configured API host is accepted. With no local project it builds one; otherwise `IncomingDialog` asks: add to a rack (or a new rack) of the current project, optionally auto-cabled, or start a new project (current one backed up).
 - `src/export/`: port map and BOM (with CSV), and SVG/PNG image export (strips `.no-export` elements).
 - `src/ui/`: panels (Quick build, Devices, Layers, Inspector), table views, top bar. `ui/diagram/` holds the SVG canvas: pan/zoom, device drag, endpoint-handle port moves, connect tool, hover emphasis. `ModelPicker` is the family + option picker used everywhere a catalog model is chosen. `Modal` portals to `<body>`.
 - `src/ui/floor/FloorPlan.tsx`: the Floor plan tab (SVG in mm): drag racks (snapping to the 50 mm grid and to neighbouring racks), rotate them, draw and edit trays, and see cables between racks along their 3D route. The Inspector edits racks (`{type:'rack'}` selection) and trays (`{type:'tray'}`).

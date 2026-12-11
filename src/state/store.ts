@@ -3,7 +3,7 @@ import { autoCable } from '../cabling/autocable';
 import { emptyProject } from '../model/factory';
 import type { AutoCableOptions, Project, ViewSettings } from '../model/types';
 import { loadPureImages, type PureImage } from '../pure/client';
-import { fetchPureDevice } from '../pure/client';
+import { fetchPureDevice, type PureFetchResult } from '../pure/client';
 import { pruneDanglingConnections } from './operations';
 
 export type Selection =
@@ -48,6 +48,9 @@ interface State {
   images: Record<string, ImageEntry>;
   toasts: Toast[];
   busy: string | null;
+  /** A system sent from purerackdiagram, waiting for the user to choose where it goes. */
+  incoming: PureFetchResult | null;
+  setIncoming: (r: PureFetchResult | null) => void;
   fitRequest: number;
   /** View-only share link: edits are refused and autosave is off (see state/session.ts). */
   readOnly: boolean;
@@ -101,6 +104,8 @@ export const useStore = create<State>()((set, get) => ({
   images: {},
   toasts: [],
   busy: null,
+  incoming: null,
+  setIncoming: (incoming) => set({ incoming }),
   fitRequest: 0,
   readOnly: false,
 

@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { catalogModel, modelsForRole } from '../catalog/devices';
-import { createCatalogDevice, createPureDevice, nextDeviceName, pureDefaultName } from '../model/factory';
+import { createCatalogDevice, nextDeviceName } from '../model/factory';
 import { autoArrange, findFreeRu } from '../model/rack';
 import { devicesInRack } from '../model/racks';
 import type { Device, DeviceRole, Project } from '../model/types';
 import { fetchPureDevice } from '../pure/client';
-import { buildFaUrl, FA_MODELS, parsePureUrl, PureUrlError } from '../pure/url';
+import { parsePureUrl, PRD_UI, PureUrlError } from '../pure/url';
 import { store, useStore } from '../state/store';
 import { Field, Icon, Modal, Select, Seg } from './common';
 import { ModelPicker } from './ModelPicker';
-import { addRack } from '../state/operations';
+import { addPureSystem, addRack } from '../state/operations';
 import { activeRackId, ROLE_COLOR, ROLE_LABEL } from './hooks';
 
 type AddKind = 'switch' | 'pure';
@@ -236,9 +236,6 @@ function AddSwitchDialog({ onClose }: { onClose: () => void }) {
 }
 
 function AddPureDialog({ onClose }: { onClose: () => void }) {
-  const [mode, setMode] = useState<'model' | 'url'>('model');
-  const [model, setModel] = useState('fa-x70r4');
-  const [protocol, setProtocol] = useState<'fc' | 'eth'>('fc');
   const [url, setUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -248,7 +245,7 @@ function AddPureDialog({ onClose }: { onClose: () => void }) {
     setError(null);
     let source: string;
     try {
-      source = mode === 'url' ? parsePureUrl(url).url : buildFaUrl({ model, protocol });
+      source = parsePureUrl(url).url;
     } catch (e) {
       setError(e instanceof PureUrlError ? e.message : String(e));
       return;
@@ -257,27 +254,19 @@ function AddPureDialog({ onClose }: { onClose: () => void }) {
     try {
       const r = await fetchPureDevice(source);
       const s = store.getState();
-      const rack = s.project.racks.find((x) => x.id === rackId) ?? s.project.racks[0]!;
-      const ru = findFreeRu(devicesInRack(s.project, rack.id), r.source.ru, rack.heightRu, { fromTop: true });
-      if (ru === undefined) {
-        setError(`No free ${r.source.ru}U space in ${rack.name}.`);
+      let added: ReturnType<typeof addPureSystem> | undefined;
+      // Check before committing, so a full rack leaves no empty undo step.
+      const trial = addPureSystem(structuredClone(s.project), r, rackId);
+      if ('error' in trial) {
+        setError(trial.error);
         return;
       }
-      const dev = createPureDevice(
-        r,
-        pureDefaultName(
-          r.source.model,
-          s.project.devices.map((d) => d.name),
-        ),
-        ru,
-        rack.id,
-      );
-      s.commit((p) => {
-        p.devices.push(dev);
-      });
+      s.commit((p) => void (added = addPureSystem(p, r, rackId)));
+      if (!added || 'error' in added) return;
+      const dev = added.device;
       s.ensureImages(r.source.url);
       s.select({ type: 'device', id: dev.id });
-      s.toast('success', `Added ${dev.name} (${r.ports.length} ports) at U${ru}.${r.notes.length ? ' ' + r.notes.join(' ') : ''}`);
+      s.toast('success', `Added ${dev.name} (${r.ports.length} ports) at U${dev.ru}.${r.notes.length ? ' ' + r.notes.join(' ') : ''}`);
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -301,51 +290,27 @@ function AddPureDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <Field label="From">
-        <Seg
-          ariaLabel="Source"
-          value={mode}
-          onChange={setMode}
-          options={[
-            { value: 'model', label: 'FlashArray model' },
-            { value: 'url', label: 'purerackdiagram link' },
-          ]}
+      <Field
+        label="purerackdiagram link"
+        hint={
+          <>
+            Design the system in{' '}
+            <a href={PRD_UI} target="_blank" rel="noreferrer">
+              purerackdiagram
+            </a>
+            , then click <strong>Cable this rack</strong> there, or paste the image URL shown under its diagram here.
+          </>
+        }
+      >
+        <textarea
+          className="input mono"
+          rows={3}
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://…/rackdiagram?model=…"
+          aria-label="purerackdiagram link"
         />
       </Field>
-      {mode === 'model' ? (
-        <div className="row">
-          <Field label="Model">
-            <Select
-              ariaLabel="FlashArray model"
-              value={model}
-              onChange={setModel}
-              options={FA_MODELS.flatMap((g) => g.models.map((m) => ({ value: m, label: m.toUpperCase(), group: g.group })))}
-            />
-          </Field>
-          <Field label="Protocol">
-            <Seg
-              ariaLabel="Protocol"
-              value={protocol}
-              onChange={setProtocol}
-              options={[
-                { value: 'fc', label: 'FC' },
-                { value: 'eth', label: 'Ethernet' },
-              ]}
-            />
-          </Field>
-        </div>
-      ) : (
-        <Field label="Link" hint="Use a link for FlashBlade or for custom cards, datapacks and shelves.">
-          <textarea
-            className="input mono"
-            rows={3}
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://…/rackdiagram?model=…"
-            aria-label="purerackdiagram link"
-          />
-        </Field>
-      )}
       <RackField value={rackId} onChange={setRackId} />
       {error && <div className="note error">{error}</div>}
     </Modal>

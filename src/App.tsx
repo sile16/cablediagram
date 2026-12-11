@@ -15,6 +15,9 @@ import { LayersPanel } from './ui/LayersPanel';
 import { QUICK_BUILD_EVENT, QuickBuild } from './ui/QuickBuild';
 import { BomView, IssuesView, PortMapView } from './ui/TableViews';
 import { TopBar } from './ui/TopBar';
+import { IncomingDialog } from './ui/IncomingDialog';
+import { PRD_UI } from './pure/url';
+import { loadQuickBuildPrefs } from './state/quickBuildPrefs';
 
 type LeftTab = 'build' | 'devices' | 'layers';
 
@@ -162,22 +165,29 @@ export default function App() {
                     <Icon name="rack" size={36} color="#fe5000" />
                     <h2>Build a rack in a few clicks</h2>
                     <p>
-                      Pick a FlashArray or FlashBlade and your switches in <strong>Quick build</strong> on the left, or build straight away with its current
-                      settings. Ports come from purerackdiagram and are cabled automatically.
+                      Design the FlashArray or FlashBlade in purerackdiagram and click <strong>Cable this rack</strong>: it opens here, placed and cabled to
+                      your switches. Or paste a purerackdiagram link into <strong>Quick build</strong> on the left.
                     </p>
                     <div className="btn-row" style={{ justifyContent: 'center' }}>
+                      <a className="btn primary" href={PRD_UI} target="_blank" rel="noreferrer" data-testid="empty-prd">
+                        Open purerackdiagram ↗
+                      </a>
                       <button
                         type="button"
-                        className="btn primary"
+                        className="btn"
                         onClick={() => {
                           setLeftOpen(true);
                           setLeftTab('build');
-                          // Let the panel mount before asking it to build.
-                          setTimeout(() => window.dispatchEvent(new Event(QUICK_BUILD_EVENT)), 0);
+                          if (loadQuickBuildPrefs().url.trim()) {
+                            // Let the panel mount before asking it to build.
+                            setTimeout(() => window.dispatchEvent(new Event(QUICK_BUILD_EVENT)), 0);
+                          } else {
+                            setTimeout(() => document.getElementById('qb-url')?.focus(), 0);
+                          }
                         }}
                         data-testid="empty-build"
                       >
-                        Build with these settings
+                        {loadQuickBuildPrefs().url.trim() ? 'Build with the last link' : 'Paste a link'}
                       </button>
                     </div>
                   </div>
@@ -223,6 +233,7 @@ export default function App() {
         )}
       </aside>
 
+      <IncomingDialog />
       <div className="toasts" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast ${t.kind}`} role={t.kind === 'error' ? 'alert' : 'status'}>

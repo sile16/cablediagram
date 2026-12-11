@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildFaUrl, jsonUrl, parsePureUrl, PureUrlError, withFace } from './url';
+import { jsonUrl, parsePureUrl, PureUrlError, withFace } from './url';
 
 const API = 'https://61fuj0h54e.execute-api.us-east-1.amazonaws.com/default/rackdiagram';
 
@@ -35,12 +35,5 @@ describe('parsePureUrl', () => {
     const j = new URL(jsonUrl(r.url, 'rear'));
     expect(j.searchParams.get('json')).toBe('True');
     expect(j.searchParams.get('face')).toBe('back');
-  });
-
-  it('builds FA URLs from quick-build options', () => {
-    const u = new URL(buildFaUrl({ model: 'fa-x50r4', protocol: 'eth', addoncards: '2eth100, 4fc' }));
-    expect(u.searchParams.get('model')).toBe('fa-x50r4');
-    expect(u.searchParams.get('addoncards')).toBe('2eth100,4fc');
-    expect(u.searchParams.has('datapacks')).toBe(false);
   });
 });
