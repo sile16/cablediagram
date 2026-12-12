@@ -3,7 +3,7 @@ import { findFreeRu } from '../model/rack';
 import { devicesInRack } from '../model/racks';
 import type { PureFetchResult } from '../pure/client';
 import { modelDisplayName } from '../pure/url';
-import { startNewProjectWith } from '../state/incoming';
+import { incomingHasOptions, startNewProjectWith } from '../state/incoming';
 import { addPureSystem } from '../state/operations';
 import { store, useStore } from '../state/store';
 import { Check, Field, Modal, Select, Seg } from './common';
@@ -23,7 +23,8 @@ function IncomingChoice({ r, onClose }: { r: PureFetchResult; onClose: () => voi
     const rack = project.racks.find((x) => x.id === rackId)!;
     return findFreeRu(devicesInRack(project, rack.id), ru, rack.heightRu, { fromTop: true }) !== undefined;
   };
-  const [mode, setMode] = useState<'add' | 'new'>('add');
+  // Build options in the link apply to a new project, so offer that first when there are any.
+  const [mode, setMode] = useState<'add' | 'new'>(() => (incomingHasOptions() ? 'new' : 'add'));
   const [rackId, setRackId] = useState<string>(() => project.racks.find((x) => fits(x.id))?.id ?? 'new');
   const [cable, setCable] = useState(true);
   const [error, setError] = useState<string | null>(null);

@@ -5,8 +5,20 @@
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cable Diagram Builder</title>
+    <meta
+      name="description"
+      content="Design the cabling of data-center racks around Pure Storage FlashArray and FlashBlade systems: switches, auto-cabling, optics, 3D cable routing and lengths, port map and bill of materials."
+    />
+    <link rel="alternate" type="text/markdown" href="./llms.txt" title="Guide for AI agents and scripts" />
   </head>
   <body>
+    <noscript>
+      <h1>Cable Diagram Builder</h1>
+      <p>
+        This app designs the cabling of data-center racks around Pure Storage FlashArray and FlashBlade systems. It needs JavaScript. AI agents and scripts:
+        read <a href="./llms.txt">llms.txt</a> for the command-line tool (<a href="./cablediagram.mjs">cablediagram.mjs</a>), link options and page API.
+      </p>
+    </noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

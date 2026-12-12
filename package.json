@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && npm run build:agents",
+    "build:agents": "vite build -c vite.cli.config.ts && node dist/cablediagram.mjs guide > dist/llms.txt",
+    "cli": "node dist/cablediagram.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "lint": "eslint .",

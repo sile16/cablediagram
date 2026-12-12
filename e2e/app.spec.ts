@@ -375,4 +375,58 @@ test.describe('links from purerackdiagram', () => {
     await page.goto(`/#prd=${encodeURIComponent('https://example.com/rackdiagram?model=fa-x70r4')}`);
     await expect(page.locator('.toast.error')).toContainText('not from purerackdiagram');
   });
+
+  test('build options and new=1 build a new project without asking', async ({ page }) => {
+    await buildRack(page);
+    await page.goto(`/#prd=${encodeURIComponent(prdLink(FA_FC))}&dataModel=eth-32x100g&san=patch&name=Options&new=1`);
+    // Same page, new hash: the app reloads, builds, then installs the page API.
+    await expect.poll(() => page.evaluate(() => window.cableDiagram?.report().name).catch(() => undefined), { timeout: 30_000 }).toBe('Options');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const report = await page.evaluate(() => window.cableDiagram!.report());
+    expect(report.name).toBe('Options');
+    expect(report.summary.errors).toBe(0);
+    expect(report.devices.map((d) => d.model)).toEqual(expect.arrayContaining(['eth-32x100g', 'pp-24lc']));
+    // The project open before is kept in the list.
+    await page.getByTestId('menu-file').click();
+    await page.getByRole('menuitem', { name: 'Projects…' }).click();
+    await expect(page.getByTestId('projects-dialog').getByTestId('project-row')).toHaveCount(1);
+  });
+
+  test('refuses invalid build options without fetching', async ({ page }) => {
+    await page.goto(`/#prd=${encodeURIComponent(prdLink(FA_FC))}&dataModel=nope`);
+    await expect(page.locator('.toast.error')).toContainText('dataModel must be a data model id');
+    await expect(page.locator('[data-conn-id]')).toHaveCount(0);
+  });
+});
+
+test.describe('for agents', () => {
+  test('window.cableDiagram builds, reports and links', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => !!window.cableDiagram);
+    const built = await page.evaluate((link) => window.cableDiagram!.build(link, { san: 'none', cableManagers: true }), prdLink(FA_FC));
+    expect(built.summary.errors).toBe(0);
+    expect(built.devices.some((d) => d.model === 'hcm-1u')).toBe(true);
+    expect(built.devices.some((d) => d.role === 'fc')).toBe(false);
+    await expect(page.locator('[data-conn-id]').first()).toBeVisible();
+    expect(await cableCount(page)).toBe(built.summary.cables);
+    const recabled = await page.evaluate(() => window.cableDiagram!.autoCable({ fiber: 'om3' }));
+    expect(recabled.bom.some((l) => /OM3/.test(l.item + l.detail))).toBe(true);
+    await expect(page.evaluate(() => window.cableDiagram!.autoCable({ dataModel: 'eth-32x100g' }))).rejects.toThrow(/Only cabling options/);
+    const link = await page.evaluate(() => window.cableDiagram!.shareLink('view'));
+    expect(link).toMatch(/#view&s=3/);
+    const project = await page.evaluate(() => window.cableDiagram!.project());
+    const reopened = await page.evaluate((p) => window.cableDiagram!.open(p), project);
+    expect(reopened.summary.cables).toBe(built.summary.cables);
+  });
+
+  test('serves llms.txt and the command-line tool', async ({ page, request }) => {
+    const guide = await request.get('/llms.txt');
+    expect(guide.ok()).toBe(true);
+    expect(await guide.text()).toContain('window.cableDiagram');
+    const cli = await request.get('/cablediagram.mjs');
+    expect(cli.ok()).toBe(true);
+    expect((await cli.text()).startsWith('#!/usr/bin/env node')).toBe(true);
+    await page.goto('/');
+    await expect(page.locator('link[rel="alternate"][href="./llms.txt"]')).toHaveCount(1);
+  });
 });

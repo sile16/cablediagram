@@ -35,6 +35,14 @@ Build a cabled diagram of a data-center rack in a few clicks. Pure Storage Flash
 
 Everything runs in the browser. Projects autosave locally as you edit, and File → Projects lists every project kept in this browser (open, download, upload, delete). Nothing is uploaded except requests to purerackdiagram.
 
+## For AI agents and scripts
+
+[llms.txt](https://sile16.github.io/cablediagram/llms.txt) is the full guide (generated from the option and model catalogs). In short:
+
+- **Command-line tool**, no browser: `curl -fsSLO https://sile16.github.io/cablediagram/cablediagram.mjs`, then `node cablediagram.mjs build "<purerackdiagram link>" --dataModel eth-32x100g --format summary`. Formats: JSON report (with edit/view links), summary, port map and BOM CSV, issues, project file, link. `report <project file>` reports on a saved project.
+- **Links**: `#prd=<encoded purerackdiagram link>&dataModel=…&san=patch&new=1` opens the app with the rack built using those options.
+- **Page API**: `window.cableDiagram.build(link, options)`, `report()`, `project()`, `open(json)`, `autoCable(options)`, `shareLink()`.
+
 ## Development
 
 ```bash
@@ -43,7 +51,8 @@ npm run dev          # http://localhost:5173
 npm test             # unit tests
 npx playwright install chromium   # once
 npm run test:e2e     # browser tests
-npm run build        # static site in dist/
+npm run build        # static site in dist/, with dist/cablediagram.mjs and dist/llms.txt
+npm run cli -- build "<link>" --format summary   # run the built command-line tool
 ```
 
 Set `VITE_PRD_API` to point at a different purerackdiagram endpoint.

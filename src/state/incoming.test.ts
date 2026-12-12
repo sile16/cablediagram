@@ -6,11 +6,25 @@ import { DEFAULT_FORM, formToConfig, withNetworkFor } from './quickBuildPrefs';
 describe('incoming purerackdiagram links', () => {
   it('reads #prd= and validates the host', () => {
     const url = `${PRD_API}?model=fa-x70r4&protocol=fc`;
-    expect(parseIncomingHash(`#prd=${encodeURIComponent(url)}`)).toEqual({ url });
+    expect(parseIncomingHash(`#prd=${encodeURIComponent(url)}`)).toEqual({ url, options: [], newProject: false });
     expect(parseIncomingHash('#s=3z.abc')).toBeUndefined();
     expect(incomingSource({ url })).toMatch(/model=fa-x70r4.*face=back/);
     expect(incomingSource({ url: 'model=fb-s200r2' })).toContain(PRD_API);
     expect(() => incomingSource({ url: 'https://example.com/rackdiagram?model=fa-x70r4' })).toThrow(/not from purerackdiagram/);
+  });
+
+  it('reads build options and new=1 from the hash', () => {
+    const url = `${PRD_API}?model=fa-x70r4&protocol=fc`;
+    expect(parseIncomingHash(`#prd=${encodeURIComponent(url)}&dataModel=eth-32x100g&san=none&new=1`)).toEqual({
+      url,
+      options: [
+        ['dataModel', 'eth-32x100g'],
+        ['san', 'none'],
+      ],
+      newProject: true,
+    });
+    expect(parseIncomingHash(`#prd=${encodeURIComponent(url)}&new=0`)?.newProject).toBe(false);
+    expect(parseIncomingHash(`#prd=${encodeURIComponent(url)}&new`)?.newProject).toBe(true);
   });
 });
 
