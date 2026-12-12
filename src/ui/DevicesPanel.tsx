@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { catalogModel, modelsForRole } from '../catalog/devices';
+import { catalogModel, isCableManager, modelsForRole } from '../catalog/devices';
 import { createCatalogDevice, nextDeviceName } from '../model/factory';
-import { autoArrange, findFreeRu } from '../model/rack';
+import { attachedManagers, autoArrange, findFreeRu } from '../model/rack';
 import { devicesInRack } from '../model/racks';
 import type { Device, DeviceRole, Project } from '../model/types';
 import { fetchPureDevice } from '../pure/client';
@@ -41,7 +41,7 @@ export function DevicesPanel() {
               s.commit((p) => {
                 for (const rack of p.racks) {
                   const inRack = devicesInRack(p, rack.id);
-                  const pos = autoArrange(inRack, rack.heightRu);
+                  const pos = autoArrange(inRack, rack.heightRu, attachedManagers(inRack, isCableManager));
                   for (const d of inRack) d.ru = pos.get(d.id) ?? d.ru;
                 }
               });
@@ -194,13 +194,18 @@ function AddSwitchDialog({ onClose }: { onClose: () => void }) {
       p.devices.push(dev);
     });
     s.select({ type: 'device', id: dev.id });
-    s.toast('success', `Added ${dev.name} at U${ru}. Run auto-cabling from the project panel to cable it.`);
+    s.toast(
+      'success',
+      m.cableManager
+        ? `Added ${dev.name} at U${ru}. Put it directly above or below a switch to run that switch’s cables through it.`
+        : `Added ${dev.name} at U${ru}. Run auto-cabling from the project panel to cable it.`,
+    );
     onClose();
   };
 
   return (
     <Modal
-      title="Add switch or patch panel"
+      title="Add switch, panel or cable manager"
       onClose={onClose}
       actions={
         <>
@@ -223,6 +228,7 @@ function AddSwitchDialog({ onClose }: { onClose: () => void }) {
             { value: 'fc', label: 'FC' },
             { value: 'data', label: 'Data' },
             { value: 'patch', label: 'Panel' },
+            { value: 'other', label: 'Cable mgr' },
           ]}
         />
       </Field>

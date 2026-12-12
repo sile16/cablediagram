@@ -202,10 +202,31 @@ function BackFace({ m, layout }: { m: CatalogModel; layout: CatalogLayout }) {
   );
 }
 
+/** A finger-duct horizontal cable manager, the same from both faces. */
+function ManagerFace({ layout }: { layout: CatalogLayout }) {
+  const { width: w, height: h } = layout;
+  const pitch = 78;
+  const fingerW = 30;
+  const n = Math.floor((w - 2 * EAR_WIDTH - 40) / pitch);
+  const x0 = (w - (n - 1) * pitch - fingerW) / 2;
+  return (
+    <g>
+      <rect x={0} y={0} width={w} height={h} rx={6} fill="#1d2025" />
+      <Ears w={w} h={h} />
+      {/* The duct floor shows between the fingers. */}
+      <rect x={EAR_WIDTH + 6} y={h / 2 - 10} width={w - 2 * EAR_WIDTH - 12} height={20} rx={4} fill="#2b3038" />
+      {Array.from({ length: n }, (_, i) => (
+        <rect key={i} x={x0 + i * pitch} y={14} width={fingerW} height={h - 28} rx={10} fill="#3b414b" stroke="#4a525e" strokeWidth={2} />
+      ))}
+    </g>
+  );
+}
+
 /** Procedural faceplate for a catalog device in device-local coordinates. */
 export const Faceplate = memo(function Faceplate({ modelId, showPorts }: { modelId: string; showPorts: boolean }) {
   const m = catalogModel(modelId);
   if (!m) return null;
+  if (m.cableManager) return <ManagerFace layout={layoutOf(m)} />;
   const layout = layoutOf(m);
   return showPorts ? <PortFace m={m} layout={layout} /> : <BackFace m={m} layout={layout} />;
 });

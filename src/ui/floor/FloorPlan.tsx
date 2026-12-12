@@ -7,7 +7,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { category } from '../../catalog/categories';
-import { computeModel3D } from '../../layout3d/model3d';
+import { computeModel3D, rackToWorld } from '../../layout3d/model3d';
+import { RACK_19_MM, rackDims } from '../../model/physical';
 import { footprint } from '../../model/racks';
 import type { CableTray, FloorPoint, Project, Rack, RackRotation } from '../../model/types';
 import { addRack, addTray } from '../../state/operations';
@@ -35,6 +36,38 @@ const MAX_K = 2;
 const SNAP_PX = 14;
 
 const snap = (v: number) => Math.round(v / GRID_MM) * GRID_MM;
+
+/** Plan polygon (SVG points) of a rack-local rectangle: x across from the left as seen from the front, z from the front rail back. */
+function localRect(r: Rack, x0: number, x1: number, z0: number, z1: number): string {
+  const dims = rackDims(r);
+  return [
+    [x0, z0],
+    [x1, z0],
+    [x1, z1],
+    [x0, z1],
+  ]
+    .map(([x, z]) => {
+      const w = rackToWorld(r, dims, { x: x!, y: 0, z: z! });
+      return `${w.x},${w.z}`;
+    })
+    .join(' ');
+}
+
+/** The four posts, the front and rear rails between them, and the vertical cable managers in the side space, as plan polygons. */
+function postsOf(r: Rack): { posts: string[]; rails: string[]; managers: string[] } {
+  const d = rackDims(r);
+  const P = 45;
+  const posts: string[] = [];
+  for (const [x0, x1] of [
+    [-P, 0],
+    [RACK_19_MM, RACK_19_MM + P],
+  ] as const)
+    for (const z of [0, d.railDepthMm]) posts.push(localRect(r, x0, x1, z - P / 2, z + P / 2));
+  const side = Math.max(0, d.sideSpaceMm - P - 10);
+  const managers = side > 10 ? [localRect(r, -P - side, -P, 0, d.railDepthMm), localRect(r, RACK_19_MM + P, RACK_19_MM + P + side, 0, d.railDepthMm)] : [];
+  const rails = [0, d.railDepthMm].map((z) => localRect(r, 0, RACK_19_MM, z - 4, z + 4));
+  return { posts, rails, managers };
+}
 
 /** The front edge of a rack's footprint as a line segment (rotation 0 = bottom edge). */
 function frontEdge(r: Rack): [FloorPoint, FloorPoint] {
@@ -406,7 +439,7 @@ export function FloorPlan() {
               const turned = r.rotation === 90 || r.rotation === 270;
               const inward = { x: r.x - (fa.x + fb.x) / 2, y: r.y - (fa.y + fb.y) / 2 };
               const il = Math.hypot(inward.x, inward.y) || 1;
-              const frontLabel = { x: (fa.x + fb.x) / 2 + (inward.x / il) * 110, y: (fa.y + fb.y) / 2 + (inward.y / il) * 110 };
+              const frontLabel = { x: (fa.x + fb.x) / 2 + (inward.x / il) * 230, y: (fa.y + fb.y) / 2 + (inward.y / il) * 230 };
               return (
                 <g key={r.id} data-rack={r.id} data-testid={`floor-rack-${r.name}`} style={{ cursor: readOnly ? 'pointer' : 'move' }}>
                   <rect
@@ -419,6 +452,28 @@ export function FloorPlan() {
                     stroke={sel ? '#fe5000' : '#3b414b'}
                     strokeWidth={px(sel ? 2.5 : 1.5)}
                   />
+                  {(() => {
+                    const { posts, rails, managers } = postsOf(r);
+                    return (
+                      <g pointerEvents="none" data-testid={`floor-posts-${r.name}`}>
+                        {managers.map((pts, i) => (
+                          <polygon key={`m${i}`} points={pts} fill="#e8ecf2" stroke="#b4bcc8" strokeWidth={px(1)} strokeDasharray={`${px(4)} ${px(3)}`}>
+                            <title>Vertical cable manager space</title>
+                          </polygon>
+                        ))}
+                        {rails.map((pts, i) => (
+                          <polygon key={`r${i}`} points={pts} fill="#9aa2ae">
+                            <title>{i ? 'Rear rail' : 'Front rail'}</title>
+                          </polygon>
+                        ))}
+                        {posts.map((pts, i) => (
+                          <polygon key={`p${i}`} points={pts} fill="#3b414b">
+                            <title>Rack post</title>
+                          </polygon>
+                        ))}
+                      </g>
+                    );
+                  })()}
                   <line x1={fa.x} y1={fa.y} x2={fb.x} y2={fb.y} stroke="#fe5000" strokeWidth={px(4)} strokeLinecap="round" />
                   <text
                     x={frontLabel.x}

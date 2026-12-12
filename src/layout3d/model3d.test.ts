@@ -5,7 +5,7 @@ import { MM_PER_U, RACK_19_MM, rackDims } from '../model/physical';
 import { standardProject } from '../test/helpers';
 import { createCatalogDevice } from '../model/factory';
 import { newRack } from '../model/racks';
-import { computeModel3D, key3d, pathLength, rackToWorld } from './model3d';
+import { cabinetCenterZ, computeModel3D, key3d, pathLength, rackToWorld } from './model3d';
 import type { Connection, Project } from '../model/types';
 
 function cabled(): Project {
@@ -80,6 +80,87 @@ describe('computeModel3D', () => {
     const wide = computeModel3D(p);
     expect(wide.racks[0]!.channelX.left).toBeLessThan(narrow.racks[0]!.channelX.left);
     expect(wide.racks[0]!.channelX.right).toBeGreaterThan(narrow.racks[0]!.channelX.right);
+  });
+});
+
+describe('cable dressing', () => {
+  /** Vertical runs longer than 2U, as [local x, local z] of the run. Rack 1 is unrotated at the floor origin. */
+  function verticalRuns(p: Project) {
+    const m = computeModel3D(p);
+    const rm = m.racks[0]!;
+    const cz = cabinetCenterZ(rm.dims);
+    const runs: { x: number; z: number; connId: string }[] = [];
+    for (const r of m.routes)
+      for (let i = 1; i < r.points.length; i++) {
+        const a = r.points[i - 1]!;
+        const b = r.points[i]!;
+        if (a.x === b.x && a.z === b.z && Math.abs(a.y - b.y) > 2 * MM_PER_U)
+          runs.push({ x: a.x - rm.rack.x + RACK_19_MM / 2, z: cz - (a.z - rm.rack.y), connId: r.connId });
+      }
+    return { m, rm, runs };
+  }
+
+  it('runs cables up and down beside the rear post, outside the 19-inch opening', () => {
+    const p = cabled();
+    const { rm, runs } = verticalRuns(p);
+    expect(rm.postZ.rear).toBeCloseTo(rm.dims.railDepthMm + 40);
+    expect(runs.length).toBeGreaterThanOrEqual(20);
+    const mid = (rm.postZ.front + rm.postZ.rear) / 2;
+    for (const r of runs) {
+      expect(r.x < 0 || r.x > RACK_19_MM).toBe(true);
+      // All ports here are on the rear: the runs stay between mid-cabinet and the rear door, starting at the post.
+      expect(r.z).toBeGreaterThanOrEqual(mid);
+      expect(r.z).toBeLessThanOrEqual(rm.doorZ.rear);
+    }
+    expect(runs.some((r) => Math.abs(r.z - rm.postZ.rear) < 1e-6)).toBe(true);
+  });
+
+  it('dresses a switch’s cables through a horizontal cable manager next to it', () => {
+    const p = standardProject();
+    const a = p.devices.find((d) => d.name === 'DATA-SW-A')!;
+    const b = p.devices.find((d) => d.name === 'DATA-SW-B')!;
+    // Make room for a 1U manager between the two data switches.
+    for (const d of p.devices) if (d.ru <= b.ru) d.ru -= 1;
+    const hcm = createCatalogDevice('hcm-1u', 'HCM-1', a.ru - 1);
+    p.devices.push(hcm);
+    p.connections = autoCable(p).connections;
+    const m = computeModel3D(p);
+    const rm = m.racks[0]!;
+    const box = m.boxes.get(hcm.id)!;
+    // The fingers stand out behind the rear rail.
+    expect(box.z0).toBeCloseTo(rm.dims.railDepthMm);
+    expect(box.z1).toBeCloseTo(rm.dims.railDepthMm + 100);
+    const y = rm.dims.baseMm + (box.y0 + box.y1) / 2;
+    const zMid = rackToWorld(rm.rack, rm.dims, { x: 0, y: 0, z: (box.z0 + box.z1) / 2 }).z;
+    const touching = p.connections.filter((c) => [c.a.deviceId, c.b.deviceId].some((id) => id === a.id || id === b.id));
+    expect(touching.length).toBeGreaterThanOrEqual(4);
+    for (const c of touching) {
+      const r = m.routes.find((x) => x.connId === c.id)!;
+      // A horizontal run inside the manager.
+      const inside = r.points.some((q, i) => i > 0 && q.y === y && r.points[i - 1]!.y === y && Math.abs(q.z - zMid) < 1e-6 && r.points[i - 1]!.x !== q.x);
+      expect(inside, c.id).toBe(true);
+    }
+    // Cables of other switches do not use it.
+    const mgmt = p.devices.find((d) => d.name === 'MGMT-SW-A')!;
+    const other = p.connections.filter((c) => c.a.deviceId !== a.id && c.b.deviceId !== a.id && c.b.deviceId !== b.id && c.a.deviceId !== b.id);
+    expect(other.some((c) => c.b.deviceId === mgmt.id || c.a.deviceId === mgmt.id)).toBe(true);
+    for (const c of other) expect(m.routes.find((x) => x.connId === c.id)!.points.some((q) => q.y === y)).toBe(false);
+  });
+
+  it('ignores a cable manager on the other face', () => {
+    const p = standardProject();
+    const a = p.devices.find((d) => d.name === 'DATA-SW-A')!;
+    const b = p.devices.find((d) => d.name === 'DATA-SW-B')!;
+    for (const d of p.devices) if (d.ru <= b.ru) d.ru -= 1;
+    const hcm = createCatalogDevice('hcm-1u', 'HCM-1', a.ru - 1);
+    hcm.portsFace = 'front';
+    p.devices.push(hcm);
+    p.connections = autoCable(p).connections;
+    const m = computeModel3D(p);
+    const box = m.boxes.get(hcm.id)!;
+    expect(box.z1).toBeCloseTo(0);
+    const y = m.racks[0]!.dims.baseMm + (box.y0 + box.y1) / 2;
+    for (const r of m.routes) expect(r.points.some((q) => q.y === y)).toBe(false);
   });
 });
 

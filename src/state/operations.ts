@@ -7,9 +7,10 @@ import { cable as cableById } from '../catalog/media';
 import { chooseBreakoutMedia, chooseMedia } from '../cabling/media';
 import { isBreakoutPair, portsCompatible } from '../cabling/autocable';
 import { portKey, resolveEndpoint, validateConnection } from '../cabling/validate';
-import { createPureDevice, pureDefaultName } from '../model/factory';
+import { DEFAULT_CABLE_MANAGER, isCableManager } from '../catalog/devices';
+import { createCatalogDevice, createPureDevice, nextDeviceName, pureDefaultName } from '../model/factory';
 import { uid } from '../model/ids';
-import { findFreeRu } from '../model/rack';
+import { findFreeRu, isRangeFree } from '../model/rack';
 import type { PureFetchResult } from '../pure/client';
 import { rackDims } from '../model/physical';
 import { defaultTrayHeightMm, devicesInRack, newRack, nextRackName, nextRackPlacement, nextTrayName } from '../model/racks';
@@ -221,6 +222,25 @@ export function addPureSystem(project: Project, r: PureFetchResult, rackId: stri
     project.devices.map((d) => d.name),
   );
   const device = createPureDevice(r, name, ru, rack.id);
+  project.devices.push(device);
+  return { device };
+}
+
+/** Add a 1U horizontal cable manager directly above or below a device, on the rails of its port face. */
+export function addCableManager(project: Project, deviceId: string, where: 'above' | 'below'): { device: Device } | { error: string } {
+  const host = project.devices.find((d) => d.id === deviceId);
+  if (!host) return { error: 'That device is no longer in the project.' };
+  if (isCableManager(host)) return { error: 'Choose a switch, panel or storage system to add a cable manager to.' };
+  const rack = project.racks.find((r) => r.id === host.rackId) ?? project.racks[0]!;
+  const ru = where === 'above' ? host.ru + host.heightRu : host.ru - 1;
+  if (!isRangeFree(devicesInRack(project, rack.id), ru, 1, rack.heightRu)) {
+    return { error: `U${ru} ${where} ${host.name} is not free. Move ${host.name} or the device next to it first.` };
+  }
+  const names = project.devices.map((d) => d.name);
+  const base = `HCM-${host.name}`;
+  const name = names.some((n) => n.toLowerCase() === base.toLowerCase()) ? nextDeviceName(base, names) : base;
+  const device = createCatalogDevice(DEFAULT_CABLE_MANAGER, name, ru, 'other', rack.id);
+  device.portsFace = host.portsFace;
   project.devices.push(device);
   return { device };
 }

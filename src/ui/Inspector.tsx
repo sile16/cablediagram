@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { CATEGORIES, category } from '../catalog/categories';
-import { catalogModel } from '../catalog/devices';
+import { catalogModel, isCableManager } from '../catalog/devices';
 import { CABLES, OPTICS, cable as cableById, formFactorFits, isPluggableCage, optic as opticById, reachLabel } from '../catalog/media';
 import { isBreakoutPair } from '../cabling/autocable';
 import { formatLength } from '../cabling/lengths';
@@ -10,7 +10,7 @@ import {
   DEFAULT_CABLE_SLACK_M,
   RACK_DEPTH_RANGE,
   RACK_WIDTH_RANGE,
-  defaultDepthMm,
+  typicalDepthMm,
   detachCabinetModel,
   dropInvalidRailOverrides,
   deviceMount,
@@ -27,7 +27,16 @@ import { devicesInRack, footprint, rackOf, trayLengthM } from '../model/racks';
 import type { AutoCableOptions, CableTray, CategoryId, Connection, Device, DeviceRole, PortDef, Project, Rack, RackRotation } from '../model/types';
 import { fetchPureDevice } from '../pure/client';
 import { parsePureUrl, PureUrlError, withFace } from '../pure/url';
-import { applyDefaultMedia, connectionsAt, deleteDevice, deleteRack, moveEndpoint, moveTargetState, pruneDanglingConnections } from '../state/operations';
+import {
+  addCableManager,
+  applyDefaultMedia,
+  connectionsAt,
+  deleteDevice,
+  deleteRack,
+  moveEndpoint,
+  moveTargetState,
+  pruneDanglingConnections,
+} from '../state/operations';
 import { store, useStore } from '../state/store';
 import { Check, Field, Icon, Select, Seg, TextInput, type Option } from './common';
 import { ROLE_LABEL, useIssues } from './hooks';
@@ -367,7 +376,7 @@ function DeviceInspector({ device, project }: { device: Device; project: Project
       <Field label="Depth (mm)" hint={device.depthMm ? undefined : 'Typical depth; set your model’s for exact cable lengths.'}>
         <TextInput
           ariaLabel="Depth in millimetres"
-          placeholder={String(defaultDepthMm(device))}
+          placeholder={String(typicalDepthMm(device))}
           value={device.depthMm ? String(device.depthMm) : ''}
           validate={(v) => v === '' || (/^\d+$/.test(v) && Number(v) >= 50 && Number(v) <= 1300)}
           onCommit={(v) =>
@@ -379,6 +388,29 @@ function DeviceInspector({ device, project }: { device: Device; project: Project
           }
         />
       </Field>
+      {!isCableManager(device) && !s.readOnly && (
+        <Field label="Horizontal cable manager" hint="Its cables run through the manager to the rack post.">
+          <div className="btn-row">
+            {(['above', 'below'] as const).map((where) => (
+              <button
+                key={where}
+                type="button"
+                className="btn small"
+                onClick={() => {
+                  const trial = addCableManager(structuredClone(project), device.id, where);
+                  if ('error' in trial) {
+                    s.toast('error', trial.error);
+                    return;
+                  }
+                  s.commit((p) => void addCableManager(p, device.id, where));
+                }}
+              >
+                <Icon name="plus" size={13} /> Add {where}
+              </button>
+            ))}
+          </div>
+        </Field>
+      )}
       {device.pure && (
         <div className="section">
           <h3>purerackdiagram</h3>

@@ -25,6 +25,8 @@ export interface QuickBuildForm {
   patchModel: string;
   dataCount: 0 | 1 | 2;
   dataModel: string;
+  /** A horizontal cable manager below each switch and panel. */
+  cableManagers: boolean;
   auto: AutoCableOptions;
 }
 
@@ -41,6 +43,7 @@ export const DEFAULT_FORM: QuickBuildForm = {
   patchModel: 'pp-24lc',
   dataCount: 2,
   dataModel: 'eth-48x25g-8x100g',
+  cableManagers: false,
   auto: { ...DEFAULT_AUTO_OPTIONS },
 };
 
@@ -104,6 +107,7 @@ export function formToConfig(f: QuickBuildForm): QuickBuildConfig {
     mgmt: { count: f.mgmtCount, model: f.mgmtModel },
     san: { kind: fb ? 'none' : f.sanKind, count: f.sanCount, model: f.sanKind === 'patch' ? f.patchModel : f.fcModel },
     data: { count: f.dataCount, model: f.dataModel },
+    cableManagers: f.cableManagers,
     auto: f.auto,
   };
 }

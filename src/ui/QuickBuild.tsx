@@ -291,6 +291,9 @@ export function QuickBuild() {
         <Check checked={f.auto.includeShelf} onChange={(v) => setAuto('includeShelf', v)}>
           Cable expansion shelves
         </Check>
+        <Check checked={f.cableManagers} onChange={(v) => set('cableManagers', v)}>
+          Horizontal cable manager below each switch and panel
+        </Check>
         <div className="row">
           <Field label="Project name" htmlFor="qb-name">
             <input id="qb-name" className="input" value={f.projectName} onChange={(e) => set('projectName', e.target.value)} />

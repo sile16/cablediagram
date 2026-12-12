@@ -10,11 +10,13 @@
  *    plan); y is up from the floor. Cable routes and port positions are in this frame.
  *
  * Cable routes model how racks are actually dressed: a cable leaves its port
- * straight out of the faceplate, runs sideways at port height to the vertical
- * cable manager on the nearer side of the rack, travels up or down it (and
- * along the side of the rack when the two ends are on different faces), then
- * comes back in to the other port. Short hops between nearby ports on the same
- * face go direct. Between racks, a cable goes up the manager and out of the
+ * straight out of the faceplate and runs sideways at port height (or, when a
+ * horizontal cable manager is fitted directly above or below the device, drops
+ * into it and runs sideways inside it) to the post on the nearer side of the
+ * rack. There it travels up or down the vertical cable manager mounted beside
+ * the post (and along the side of the rack when the two ends are on different
+ * faces), then comes back in to the other port. Short hops between nearby
+ * ports on the same face go direct, or through the horizontal manager they share. Between racks, a cable goes up the manager and out of the
  * roof, up to the nearest cable tray, along the trays (shortest path), and down
  * into the other rack the same way. Without a tray it runs straight over the
  * top, which Issues flags. Lengths are the routed path plus a service-loop
@@ -23,6 +25,7 @@
  * Pure and React-free so it can be unit tested and reused by the port map / BOM.
  */
 
+import { isCableManager } from '../catalog/devices';
 import { cable as cableById } from '../catalog/media';
 import { maxLengthM, orderLength } from '../cabling/lengths';
 import { MM_PER_U, RACK_19_MM, deviceDepthMm, deviceMount, rackDims, type RackDims } from '../model/physical';
@@ -95,6 +98,10 @@ export interface RackModel3D {
   dims: RackDims;
   /** z of the cable path behind the rear rails and in front of the front rails (local). */
   channelZ: Record<Face, number>;
+  /** z of the vertical cable managers: just outside the front and rear posts (local). */
+  postZ: Record<Face, number>;
+  /** z just inside the front and rear doors (local). */
+  doorZ: Record<Face, number>;
   /** x of the vertical cable managers (local). */
   channelX: Record<'left' | 'right', number>;
   /** Height where cables leave through the roof. */
@@ -117,6 +124,8 @@ const SY = MM_PER_U / RU_HEIGHT;
 const EXIT_MM = 45;
 /** Spacing between parallel cables in a cable manager. */
 const LANE_MM = 7;
+/** Vertical cable managers sit this far outside the rack posts. */
+const POST_MM = 40;
 /** Ports this close vertically on the same face are cabled directly, not via the side managers. */
 const DIRECT_DY_MM = 3 * MM_PER_U;
 /** Cables leave a rack this far above the top of the 19" opening (through the roof). */
@@ -133,7 +142,8 @@ export const key3d = (deviceId: string, portId: string) => `${deviceId}::${portI
 export function deviceBox(d: Device, dims: RackDims): Box3D {
   const depth = deviceDepthMm(d);
   const mount = deviceMount(d);
-  const z0 = mount === 'front' ? 0 : dims.railDepthMm - depth;
+  // A horizontal cable manager's fingers stand out from the rails it is fixed to; equipment reaches back from them.
+  const z0 = isCableManager(d) ? (mount === 'front' ? -depth : dims.railDepthMm) : mount === 'front' ? 0 : dims.railDepthMm - depth;
   const y0 = (d.ru - 1) * MM_PER_U;
   return { deviceId: d.id, rackId: d.rackId, x0: 0, x1: RACK_19_MM, y0, y1: y0 + d.heightRu * MM_PER_U, z0, z1: z0 + depth };
 }
@@ -194,19 +204,25 @@ function rackModel(rack: Rack, devices: Device[], boxes: Map<string, Box3D>, sla
   let rearFace = dims.railDepthMm;
   let frontFace = 0;
   for (const d of devices) {
+    // Cables run through horizontal managers, not behind them.
+    if (isCableManager(d)) continue;
     const b = boxes.get(d.id)!;
     if (d.portsFace === 'rear') rearFace = Math.max(rearFace, b.z1);
     else frontFace = Math.min(frontFace, b.z0);
   }
-  const rearDoor = dims.depthMm - dims.frontSetbackMm - 20;
+  const doorZ: Record<Face, number> = { rear: dims.depthMm - dims.frontSetbackMm - 20, front: -dims.frontSetbackMm + 20 };
   const channelZ: Record<Face, number> = {
-    rear: Math.min(rearFace + EXIT_MM + 20, rearDoor),
-    front: Math.max(frontFace - EXIT_MM - 20, -dims.frontSetbackMm + 20),
+    rear: Math.min(rearFace + EXIT_MM + 20, doorZ.rear),
+    front: Math.max(frontFace - EXIT_MM - 20, doorZ.front),
+  };
+  const postZ: Record<Face, number> = {
+    rear: Math.min(dims.railDepthMm + POST_MM, doorZ.rear),
+    front: Math.max(-POST_MM, doorZ.front),
   };
   // Vertical managers sit in the side space; in a narrow (600 mm) rack that's the gap beside the rails.
   const inset = Math.max(12, Math.min(dims.sideSpaceMm / 2, 70));
   const channelX = { left: -inset, right: RACK_19_MM + inset };
-  return { rack, dims, channelZ, channelX, roofY: dims.heightMm + ROOF_MM };
+  return { rack, dims, channelZ, postZ, doorZ, channelX, roofY: dims.heightMm + ROOF_MM };
 }
 
 // ---------------------------------------------------------------- tray network
@@ -423,7 +439,7 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
   }
 
   // Where cables leave each rack's roof: per side and face. These attach to the tray network.
-  const roofExit = (rm: RackModel3D, side: 'left' | 'right', face: Face): Vec3 => world(rm, { x: rm.channelX[side], y: rm.roofY, z: rm.channelZ[face] });
+  const roofExit = (rm: RackModel3D, side: 'left' | 'right', face: Face): Vec3 => world(rm, { x: rm.channelX[side], y: rm.roofY, z: rm.postZ[face] });
   const exits: FloorPoint[] = [];
   for (const rm of racks)
     for (const side of ['left', 'right'] as const)
@@ -435,6 +451,28 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
   const graph = trays.length ? buildTrayGraph(trays, exits) : undefined;
 
   const devById = new Map(project.devices.map((d) => [d.id, d]));
+
+  // Horizontal cable managers directly above / below a device, on the rails of its port face.
+  const managers = project.devices.filter(isCableManager);
+  const managersOf = new Map<string, { above?: Box3D; below?: Box3D }>();
+  for (const d of project.devices) {
+    if (isCableManager(d)) continue;
+    const rackId = devRack.get(d.id)!.id;
+    const near = managers.filter((m) => devRack.get(m.id)!.id === rackId && deviceMount(m) === d.portsFace);
+    const above = near.find((m) => m.ru === d.ru + d.heightRu);
+    const below = near.find((m) => m.ru + m.heightRu === d.ru);
+    if (above || below) managersOf.set(d.id, { above: above && boxes.get(above.id), below: below && boxes.get(below.id) });
+  }
+  /** The horizontal manager a port's cable is dressed through: the nearer of the two when there is one on each side. */
+  const managerFor = (deviceId: string, y: number): Box3D | undefined => {
+    const m = managersOf.get(deviceId);
+    if (!m) return undefined;
+    if (m.above && m.below) {
+      const b = boxes.get(deviceId)!;
+      return y >= (b.y0 + b.y1) / 2 ? m.above : m.below;
+    }
+    return m.above ?? m.below;
+  };
   const laneCount = new Map(racks.map((r) => [r.rack.id, { left: 0, right: 0 }]));
   const routes: CableRoute3D[] = [];
 
@@ -467,25 +505,50 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
   }
 
   const out = (local: Vec3, face: Face): Vec3 => ({ ...local, z: local.z + (face === 'rear' ? EXIT_MM : -EXIT_MM) });
-  /** Lane position in a rack's side manager (local x and z offset). */
-  const takeLane = (rm: RackModel3D, side: 'left' | 'right') => {
+  interface Lane {
+    cx: number;
+    row: number;
+  }
+  /** Lane in a rack's side manager: its x, and a row that laneZ turns into a depth. */
+  const takeLane = (rm: RackModel3D, side: 'left' | 'right'): Lane => {
     const lane = laneCount.get(rm.rack.id)![side]++;
     // Fan cables across the manager: a few across its width, then stacked in depth.
     const perRow = Math.max(1, Math.floor(Math.max(14, rm.dims.sideSpaceMm - 20) / LANE_MM));
     const dx = (lane % perRow) * LANE_MM * (side === 'left' ? -1 : 1);
-    // Rows stack inward from the door, wrapping before they reach the middle of the cabinet.
-    const rows = Math.max(1, Math.floor((rm.channelZ.rear - rm.channelZ.front) / 2 / LANE_MM));
-    const dz = (Math.floor(lane / perRow) % rows) * LANE_MM;
-    return { cx: rm.channelX[side] + dx, dz };
+    return { cx: rm.channelX[side] + dx, row: Math.floor(lane / perRow) };
   };
-  /** Local path from a port up its side manager to the roof (port first). */
-  const upToRoof = (rm: RackModel3D, local: Vec3, face: Face, side: 'left' | 'right', lane?: { cx: number; dz: number }): Vec3[] => {
+  /** Depth of a lane row beside a post: from the post out toward the door, then inward up to mid-cabinet, then wrapping. */
+  const laneZ = (rm: RackModel3D, face: Face, row: number): number => {
+    const sign = face === 'rear' ? 1 : -1;
+    const post = rm.postZ[face];
+    const mid = (rm.postZ.front + rm.postZ.rear) / 2;
+    const outward = Math.max(0, Math.floor(Math.abs(rm.doorZ[face] - post) / LANE_MM));
+    const inward = Math.max(0, Math.floor(Math.abs(post - mid) / LANE_MM));
+    const r = row % (outward + inward + 1);
+    return r <= outward ? post + sign * r * LANE_MM : post - sign * (r - outward) * LANE_MM;
+  };
+  /**
+   * Local path from a port to the side of the rack (port first): out of the port, then either straight across in the
+   * channel at port height or down / up into the adjacent horizontal manager and across inside it. Ends at x = cx.
+   */
+  const toSide = (rm: RackModel3D, deviceId: string, local: Vec3, face: Face, cx: number): Vec3[] => {
     const o = out(local, face);
-    const cx = lane?.cx ?? rm.channelX[side];
+    const m = managerFor(deviceId, local.y);
+    if (m) {
+      const my = (m.y0 + m.y1) / 2;
+      const mz = (m.z0 + m.z1) / 2;
+      return [local, o, { x: o.x, y: my, z: o.z }, { x: o.x, y: my, z: mz }, { x: cx, y: my, z: mz }];
+    }
     const ch = rm.channelZ[face];
-    // Across the rack in the channel behind the doors, then to the lane's depth once inside the side manager.
-    const z = ch + (face === 'rear' ? -1 : 1) * (lane?.dz ?? 0);
-    return [local, o, { x: o.x, y: o.y, z: ch }, { x: cx, y: o.y, z: ch }, { x: cx, y: o.y, z }, { x: cx, y: rm.roofY, z }];
+    return [local, o, { x: o.x, y: o.y, z: ch }, { x: cx, y: o.y, z: ch }];
+  };
+  /** Local path from a port to its side manager at the post, then up it to the roof (port first). */
+  const upToRoof = (rm: RackModel3D, deviceId: string, local: Vec3, face: Face, side: 'left' | 'right', lane?: Lane): Vec3[] => {
+    const cx = lane?.cx ?? rm.channelX[side];
+    const z = laneZ(rm, face, lane?.row ?? 0);
+    const across = toSide(rm, deviceId, local, face, cx);
+    const y = across[across.length - 1]!.y;
+    return [...across, { x: cx, y, z }, { x: cx, y: rm.roofY, z }];
   };
 
   for (const plan of plans) {
@@ -499,30 +562,27 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
       side = (la.x + lb.x) / 2 < RACK_19_MM / 2 ? 'left' : 'right';
       const a1 = out(la, pa.face);
       const b1 = out(lb, pb.face);
+      const ma = managerFor(pa.deviceId, la.y);
+      const mb = managerFor(pb.deviceId, lb.y);
       let local: Vec3[];
-      if (pa.face === pb.face && Math.abs(la.y - lb.y) <= DIRECT_DY_MM) {
+      if (ma && ma === mb) {
+        // Both ends dressed through the same horizontal manager: into it, across, and out.
+        const my = (ma.y0 + ma.y1) / 2;
+        const mz = (ma.z0 + ma.z1) / 2;
+        local = [la, a1, { x: a1.x, y: my, z: a1.z }, { x: a1.x, y: my, z: mz }, { x: b1.x, y: my, z: mz }, { x: b1.x, y: my, z: b1.z }, b1, lb];
+      } else if (!ma && !mb && pa.face === pb.face && Math.abs(la.y - lb.y) <= DIRECT_DY_MM) {
         // Short hop on the same face: out, across, in.
         local = [la, a1, { x: b1.x, y: a1.y, z: a1.z }, b1, lb];
       } else {
-        const { cx, dz } = takeLane(rm, side);
-        const za = rm.channelZ[pa.face] + (pa.face === 'rear' ? -dz : dz);
-        const zb = rm.channelZ[pb.face] + (pb.face === 'rear' ? -dz : dz);
-        const ca = rm.channelZ[pa.face];
-        const cb = rm.channelZ[pb.face];
-        // Horizontal runs stay in the channels; the lane's depth offset is taken only inside the side manager.
-        local = [
-          la,
-          a1,
-          { x: a1.x, y: a1.y, z: ca },
-          { x: cx, y: a1.y, z: ca },
-          { x: cx, y: a1.y, z: za },
-          { x: cx, y: b1.y, z: za },
-          { x: cx, y: b1.y, z: zb },
-          { x: cx, y: b1.y, z: cb },
-          { x: b1.x, y: b1.y, z: cb },
-          b1,
-          lb,
-        ];
+        const lane = takeLane(rm, side);
+        const za = laneZ(rm, pa.face, lane.row);
+        const zb = laneZ(rm, pb.face, lane.row);
+        const legA = toSide(rm, pa.deviceId, la, pa.face, lane.cx);
+        const legB = toSide(rm, pb.deviceId, lb, pb.face, lane.cx).reverse();
+        const ya = legA[legA.length - 1]!.y;
+        const yb = legB[0]!.y;
+        // Across to the post, into the lane, up or down the side manager (and along the side between faces), back out.
+        local = [...legA, { x: lane.cx, y: ya, z: za }, { x: lane.cx, y: yb, z: za }, { x: lane.cx, y: yb, z: zb }, ...legB];
       }
       points = local.map((v) => world(rm, v));
     } else {
@@ -530,8 +590,8 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
       let best: { points: Vec3[]; len: number; sa: 'left' | 'right'; sb: 'left' | 'right'; outside: number; trays: string[] } | undefined;
       for (const sa of ['left', 'right'] as const)
         for (const sb of ['left', 'right'] as const) {
-          const upA = upToRoof(ra, la, pa.face, sa).map((v) => world(ra, v));
-          const upB = upToRoof(rb, lb, pb.face, sb)
+          const upA = upToRoof(ra, pa.deviceId, la, pa.face, sa).map((v) => world(ra, v));
+          const upB = upToRoof(rb, pb.deviceId, lb, pb.face, sb)
             .map((v) => world(rb, v))
             .reverse();
           const between = overhead(upA[upA.length - 1]!, upB[0]!, roofExit(ra, sa, pa.face), roofExit(rb, sb, pb.face));
@@ -542,8 +602,8 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
       // Re-route the winner with its manager lanes, so parallel cables don't overlap.
       const laneA = takeLane(ra, best!.sa);
       const laneB = takeLane(rb, best!.sb);
-      const upA = upToRoof(ra, la, pa.face, best!.sa, laneA).map((v) => world(ra, v));
-      const upB = upToRoof(rb, lb, pb.face, best!.sb, laneB)
+      const upA = upToRoof(ra, pa.deviceId, la, pa.face, best!.sa, laneA).map((v) => world(ra, v));
+      const upB = upToRoof(rb, pb.deviceId, lb, pb.face, best!.sb, laneB)
         .map((v) => world(rb, v))
         .reverse();
       const between = overhead(upA[upA.length - 1]!, upB[0]!, roofExit(ra, best!.sa, pa.face), roofExit(rb, best!.sb, pb.face));

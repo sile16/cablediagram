@@ -5,6 +5,7 @@
  */
 
 import { rackModel } from '../catalog/racks';
+import { catalogModel } from '../catalog/devices';
 import type { Device, Face, Rack } from './types';
 
 export const MM_PER_U = 44.45;
@@ -140,8 +141,13 @@ export function defaultDepthMm(d: Pick<Device, 'kind' | 'role' | 'heightRu'>): n
   }
 }
 
+/** Typical depth for the device's model (catalog), else for its role. */
+export function typicalDepthMm(d: Pick<Device, 'kind' | 'role' | 'heightRu' | 'model'>): number {
+  return (d.kind === 'catalog' ? catalogModel(d.model)?.depthMm : undefined) ?? defaultDepthMm(d);
+}
+
 export function deviceDepthMm(d: Device): number {
-  return d.depthMm && d.depthMm > 0 ? d.depthMm : defaultDepthMm(d);
+  return d.depthMm && d.depthMm > 0 ? d.depthMm : typicalDepthMm(d);
 }
 
 /** Pure systems mount on the front rails; switches and panels on the rails of the face their ports are on. */

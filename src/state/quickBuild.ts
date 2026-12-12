@@ -3,7 +3,7 @@
  */
 
 import { autoCable } from '../cabling/autocable';
-import { catalogModel } from '../catalog/devices';
+import { DEFAULT_CABLE_MANAGER, catalogModel } from '../catalog/devices';
 import { createCatalogDevice, createPureDevice, emptyProject, pureDefaultName } from '../model/factory';
 import { autoArrange } from '../model/rack';
 import type { AutoCableOptions, Device, DeviceRole, Project } from '../model/types';
@@ -18,6 +18,8 @@ export interface QuickBuildConfig {
   mgmt: { count: 0 | 1 | 2; model: string };
   san: { kind: 'none' | 'fc-switch' | 'patch'; count: 1 | 2; model: string };
   data: { count: 0 | 1 | 2; model: string };
+  /** A 1U horizontal cable manager below each switch and panel. */
+  cableManagers?: boolean;
   auto: AutoCableOptions;
 }
 
@@ -58,9 +60,18 @@ export async function quickBuild(cfg: QuickBuildConfig, fetched?: PureFetchResul
     names.push(name);
     devices.push(createPureDevice(pure, name, 1));
   }
+  const attach = new Map<string, { below: Device }>();
+  if (cfg.cableManagers) {
+    for (const d of devices.filter((x) => x.kind === 'catalog')) {
+      const m = createCatalogDevice(DEFAULT_CABLE_MANAGER, `HCM-${d.name}`, 1);
+      m.portsFace = d.portsFace;
+      attach.set(d.id, { below: m });
+    }
+    devices.push(...[...attach.values()].map((a) => a.below));
+  }
   project.devices = devices;
 
-  const placement = autoArrange(devices, rack.heightRu);
+  const placement = autoArrange(devices, rack.heightRu, attach);
   for (const d of devices) d.ru = placement.get(d.id) ?? d.ru;
 
   const result = autoCable(project, project.autoOptions);

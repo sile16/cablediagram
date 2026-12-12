@@ -125,6 +125,40 @@ test('device names flow into the port map CSV', async ({ page }) => {
   expect(csv.split('\n')[0]).toContain('Cable ID');
 });
 
+test('horizontal cable managers: one under each switch from Quick build, and one added above the array', async ({ page }) => {
+  await setStorage(page, FA_FC);
+  await page.getByText('Horizontal cable manager below each switch and panel').click();
+  await buildRack(page);
+  await page.getByTestId('left-tab-devices').click();
+  await expect(page.getByRole('option', { name: /HCM-MGMT-SW-A/ })).toBeVisible();
+  await expect(page.getByRole('option', { name: /HCM-FC-SW-B/ })).toBeVisible();
+  // The array sits under a 1U gap, so a manager fits above it.
+  await page
+    .getByRole('option', { name: /FA-X70R4|ARRAY|X70/i })
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Add above' }).click();
+  await expect(page.getByRole('option', { name: /HCM-.*X70/i })).toBeVisible();
+  // There's no room left above it now.
+  await page.getByRole('option', { name: /X70/i }).filter({ hasNotText: 'HCM' }).first().click();
+  await page.getByRole('button', { name: 'Add above' }).click();
+  await expect(page.getByText(/is not free/)).toBeVisible();
+  await page.getByTestId('main-tab-issues').click();
+  await expect(page.getByTestId('issues')).not.toContainText('Error');
+});
+
+test('floor plan shows the rack posts and rails, and the vertical manager space in a wide rack', async ({ page }) => {
+  await buildRack(page);
+  await page.getByTestId('main-tab-floor').click();
+  const posts = page.getByTestId('floor-posts-Rack 1');
+  await expect(posts.locator('polygon', { has: page.locator('title', { hasText: 'Rack post' }) })).toHaveCount(4);
+  await expect(posts.locator('polygon', { has: page.locator('title', { hasText: /rail/ }) })).toHaveCount(2);
+  await expect(posts.locator('polygon', { has: page.locator('title', { hasText: 'Vertical cable manager space' }) })).toHaveCount(0);
+  await page.getByTestId('floor-rack-Rack 1').click();
+  await page.getByLabel('Rack size').selectOption('g:800x1200');
+  await expect(posts.locator('polygon', { has: page.locator('title', { hasText: 'Vertical cable manager space' }) })).toHaveCount(2);
+});
+
 test('exports SVG and PNG images', async ({ page }) => {
   await buildRack(page);
   for (const kind of ['SVG', 'PNG']) {

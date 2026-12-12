@@ -1,5 +1,5 @@
 /**
- * Catalog of generic (vendor-neutral) switches and patch panels.
+ * Catalog of generic (vendor-neutral) switches, patch panels and horizontal cable managers.
  *
  * Faceplates are generated procedurally: each model is a list of port sections,
  * laid out left-to-right at real-world proportions (~5.6 world units per mm,
@@ -63,6 +63,10 @@ export interface CatalogModel {
   psus: number;
   fans: number;
   description: string;
+  /** A horizontal cable manager: no ports; cables from the devices next to it are dressed through it. */
+  cableManager?: boolean;
+  /** Typical depth in mm, where it differs from the role default (model/physical.ts). */
+  depthMm?: number;
 }
 
 const eth = (n: number) => `Eth1/${n}`;
@@ -90,6 +94,24 @@ function sw(spec: SwitchSpec): CatalogModel {
 
 function panel(spec: Omit<SwitchSpec, 'roles' | 'namePrefix'>): CatalogModel {
   return sw({ ...spec, roles: ['patch'], namePrefix: 'PP', psus: 0, fans: 0, oobMgmt: false });
+}
+
+/** A horizontal cable manager: mounts on the rails of the face it serves, next to the switches it dresses. */
+function manager(spec: Pick<CatalogModel, 'id' | 'label' | 'variant' | 'heightRu' | 'description'>): CatalogModel {
+  return {
+    ...spec,
+    family: 'Horizontal cable manager',
+    roles: ['other'],
+    defaultPortsFace: 'rear',
+    namePrefix: 'HCM',
+    sections: [],
+    psus: 0,
+    fans: 0,
+    oobMgmt: false,
+    cableManager: true,
+    // Finger ducts stand off the rails by about 3–4 in; an estimate, editable per device.
+    depthMm: 100,
+  };
 }
 
 /** Ethernet port sections numbered consecutively across sections. */
@@ -685,12 +707,36 @@ export const CATALOG: CatalogModel[] = [
     heightRu: 2,
     sections: [{ name: pp, count: 96, cage: 'rj45', protocol: 'passive', speeds: [], rows: 4, block: 6 }],
   }),
+
+  // ---- Horizontal cable managers (generic)
+  manager({
+    id: 'hcm-1u',
+    label: 'Horizontal cable manager, finger duct (1U)',
+    variant: '1U finger duct',
+    heightRu: 1,
+    description: 'Put it above or below a switch: its cables run through the manager to the vertical manager at the rack post.',
+  }),
+  manager({
+    id: 'hcm-2u',
+    label: 'Horizontal cable manager, finger duct (2U)',
+    variant: '2U finger duct',
+    heightRu: 2,
+    description: 'Put it above or below a switch: its cables run through the manager to the vertical manager at the rack post.',
+  }),
 ];
 
 const BY_ID = new Map(CATALOG.map((m) => [m.id, m]));
 
 export function catalogModel(id: string): CatalogModel | undefined {
   return BY_ID.get(id);
+}
+
+/** Model id of the default horizontal cable manager. */
+export const DEFAULT_CABLE_MANAGER = 'hcm-1u';
+
+/** Whether a device is a horizontal cable manager. */
+export function isCableManager(d: { kind: string; model: string }): boolean {
+  return d.kind === 'catalog' && !!catalogModel(d.model)?.cableManager;
 }
 
 /** Models offered for new devices of a role (legacy models excluded). */

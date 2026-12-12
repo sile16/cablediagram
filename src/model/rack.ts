@@ -28,19 +28,53 @@ export function findFreeRu(devices: Device[], heightRu: number, rackHeight: numb
 
 const ROLE_ORDER: DeviceRole[] = ['mgmt', 'data', 'fc', 'patch', 'other', 'array'];
 
+/** Devices kept directly above / below another device when arranging (horizontal cable managers). */
+export type Attachments = ReadonlyMap<string, { above?: Device; below?: Device }>;
+
+/**
+ * Horizontal cable managers that sit directly above or below another device in the rack, attached to it.
+ * A manager between two devices stays with the one above it.
+ */
+export function attachedManagers(devices: Device[], isManager: (d: Device) => boolean): Map<string, { above?: Device; below?: Device }> {
+  const out = new Map<string, { above?: Device; below?: Device }>();
+  const taken = new Set<string>();
+  const hosts = devices.filter((d) => !isManager(d));
+  const managers = devices.filter(isManager);
+  for (const h of hosts) {
+    const below = managers.find((m) => !taken.has(m.id) && m.ru + m.heightRu === h.ru);
+    if (below) {
+      taken.add(below.id);
+      out.set(h.id, { ...out.get(h.id), below });
+    }
+  }
+  for (const h of hosts) {
+    const above = managers.find((m) => !taken.has(m.id) && m.ru === h.ru + h.heightRu);
+    if (above) {
+      taken.add(above.id);
+      out.set(h.id, { ...out.get(h.id), above });
+    }
+  }
+  return out;
+}
+
 /**
  * Standard top-of-rack arrangement: switches and panels stacked from the top,
- * then a 1U gap, then arrays. Returns new RU positions by device id. If the
+ * then a 1U gap, then arrays. Devices in `attach` keep their cable managers
+ * directly above / below them. Returns new RU positions by device id. If the
  * equipment does not fit, devices that do not fit keep their position (and
  * validation reports the overlap).
  */
-export function autoArrange(devices: Device[], rackHeight: number): Map<string, number> {
-  const sorted = [...devices].sort((a, b) => {
-    const r = ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role);
-    if (r !== 0) return r;
-    return a.name.localeCompare(b.name, undefined, { numeric: true });
-  });
-  const total = sorted.reduce((s, d) => s + d.heightRu, 0);
+export function autoArrange(devices: Device[], rackHeight: number, attach: Attachments = new Map()): Map<string, number> {
+  const attached = new Set<string>();
+  for (const a of attach.values()) for (const d of [a.above, a.below]) if (d) attached.add(d.id);
+  const sorted = devices
+    .filter((d) => !attached.has(d.id))
+    .sort((a, b) => {
+      const r = ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role);
+      if (r !== 0) return r;
+      return a.name.localeCompare(b.name, undefined, { numeric: true });
+    });
+  const total = devices.reduce((s, d) => s + d.heightRu, 0);
   const hasArrays = sorted.some((d) => d.role === 'array');
   const hasNetwork = sorted.some((d) => d.role !== 'array');
   const gap = hasArrays && hasNetwork && total + 1 <= rackHeight ? 1 : 0;
@@ -53,13 +87,18 @@ export function autoArrange(devices: Device[], rackHeight: number): Map<string, 
       top -= gap;
       gapUsed = true;
     }
-    const ru = top - d.heightRu + 1;
-    if (ru < 1) {
-      out.set(d.id, d.ru);
+    const { above, below } = attach.get(d.id) ?? {};
+    const aboveRu = above ? top - above.heightRu + 1 : top + 1;
+    const ru = aboveRu - d.heightRu;
+    const belowRu = below ? ru - below.heightRu : ru;
+    if (belowRu < 1) {
+      for (const x of [above, d, below]) if (x) out.set(x.id, x.ru);
       continue;
     }
+    if (above) out.set(above.id, aboveRu);
     out.set(d.id, ru);
-    top = ru - 1;
+    if (below) out.set(below.id, belowRu);
+    top = belowRu - 1;
   }
   return out;
 }
