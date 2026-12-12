@@ -91,13 +91,16 @@ function parseRack(r: Partial<Rack> | undefined, i: number): Rack {
 function parseTray(t: Partial<CableTray> | undefined, i: number): CableTray | undefined {
   const points = Array.isArray(t?.points) ? t.points.filter((p: FloorPoint) => p && isFiniteNum(p.x) && isFiniteNum(p.y)).map((p) => ({ x: p.x, y: p.y })) : [];
   if (points.length < 2) return undefined;
-  return {
+  const under = t?.level === 'underfloor';
+  const tray: CableTray = {
     id: typeof t?.id === 'string' && t.id ? t.id : `tray_${i + 1}`,
     name: typeof t?.name === 'string' ? t.name : `Tray ${i + 1}`,
     points,
-    heightMm: isPositive(t?.heightMm) ? t.heightMm : 2400,
+    heightMm: isPositive(t?.heightMm) ? t.heightMm : under ? 300 : 2400,
     widthMm: isPositive(t?.widthMm) ? t.widthMm : 300,
   };
+  if (under) tray.level = 'underfloor';
+  return tray;
 }
 
 function isDeviceLike(d: unknown): d is Device {

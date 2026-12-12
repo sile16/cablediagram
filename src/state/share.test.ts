@@ -106,6 +106,19 @@ describe('full-state share links', () => {
     p.racks[0] = { ...p.racks[0]!, name: 'R07', heightRu: 48, widthMm: 800, depthMm: 1070, model: 'some-cabinet', railDepthMm: 740, frontSetbackMm: 120 };
     p.cableSlackM = 0;
     p.cableRoute = 'underfloor';
+    p.trays = [
+      {
+        id: 'tray_u',
+        name: 'Under 1',
+        points: [
+          { x: 0, y: 0 },
+          { x: 3000, y: 0 },
+        ],
+        heightMm: 350,
+        widthMm: 450,
+        level: 'underfloor',
+      },
+    ];
     p.view = { ...p.view, face: 'front', routing: 'curvy', hiddenCategories: ['mgmt', 'fc'], showCableLabels: true, collapseEmpty: false };
     p.autoOptions = { ...p.autoOptions, mgmtPerController: 2, fiber: 'om5', dataMedia: 'dac', dataSwitchMgmt: true };
     const arr = p.devices.find((d) => d.kind === 'pure')!;

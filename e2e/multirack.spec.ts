@@ -64,6 +64,46 @@ test('floor plan: draw a tray over the racks, and the 3D model routes through it
   await expect(summary).toContainText('Between racks');
 });
 
+test('under-floor routing uses only under-floor trays; joined trays show as one run in 3D', async ({ page }) => {
+  await twoRacks(page);
+  await page.getByRole('button', { name: 'Close inspector' }).click();
+  await page.getByRole('radio', { name: 'Under the floor' }).click();
+  await page.getByTestId('main-tab-issues').click();
+  await expect(page.getByTestId('issues')).toContainText('no under-floor cable tray');
+
+  // A tray drawn now goes under the floor; two of them with a short gap join up.
+  await page.getByTestId('main-tab-floor').click();
+  const r1 = (await page.getByTestId('floor-rack-Rack 1').boundingBox())!;
+  const r2 = (await page.getByTestId('floor-rack-Rack 2').boundingBox())!;
+  const y = r1.y + r1.height / 2;
+  const mid = (r1.x + r1.width + r2.x) / 2;
+  for (const [x0, x1] of [
+    [r1.x - 30, mid - 4],
+    [mid + 4, r2.x + r2.width + 30],
+  ]) {
+    await page.getByRole('button', { name: 'Draw tray' }).click();
+    await page.mouse.click(x0!, y);
+    await page.mouse.click(x1!, y);
+    await page.keyboard.press('Enter');
+  }
+  await expect(page.getByTestId('floor-tray-Tray 1')).toHaveAttribute('data-level', 'underfloor');
+  await expect(page.getByTestId('floor-tray-Tray 2')).toHaveAttribute('data-level', 'underfloor');
+  await expect(page.getByTestId('inspector')).toContainText('Depth below floor (mm)');
+  await page.getByTestId('main-tab-issues').click();
+  await expect(page.getByTestId('issues')).not.toContainText('cable tray');
+
+  // Back to overhead: the under-floor trays are not used.
+  await page.getByTestId('main-tab-floor').click();
+  await page.getByRole('button', { name: 'Close inspector' }).click();
+  await page.getByRole('radio', { name: 'Overhead trays' }).click();
+  await expect(page.getByTestId('floor-tray-Tray 1')).toContainText('(not used)');
+  await page.getByRole('radio', { name: 'Under the floor' }).click();
+  await page.getByTestId('main-tab-3d').click();
+  await expect(page.getByTestId('rack3d-summary')).toContainText('2 racks · 2 trays');
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: test.info().outputPath('underfloor-3d.png') });
+});
+
 test('a multi-rack project survives a share link', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await twoRacks(page);

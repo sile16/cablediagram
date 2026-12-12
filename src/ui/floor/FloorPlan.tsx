@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { category } from '../../catalog/categories';
 import { computeModel3D, rackToWorld } from '../../layout3d/model3d';
 import { RACK_19_MM, rackDims } from '../../model/physical';
-import { footprint } from '../../model/racks';
+import { footprint, trayInUse } from '../../model/racks';
 import type { CableTray, FloorPoint, Project, Rack, RackRotation } from '../../model/types';
 import { addRack, addTray } from '../../state/operations';
 import { store, useStore } from '../../state/store';
@@ -492,22 +492,31 @@ export function FloorPlan() {
               );
             })}
 
-            {/* Trays (above the racks, as seen from above) */}
+            {/* Trays (overhead ones above the racks as seen from above; under-floor ones drawn in blue). Trays of the other level are faded. */}
             {trays.map((t) => {
               const sel = selection?.type === 'tray' && selection.id === t.id;
+              const under = t.level === 'underfloor';
+              const used = trayInUse(t, project.cableRoute);
               const d = t.points.map((q, i) => `${i ? 'L' : 'M'}${q.x},${q.y}`).join(' ');
               const a = t.points[0]!;
               const b = t.points[1]!;
               const ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
               const upright = ang > 90 || ang < -90 ? ang + 180 : ang;
               return (
-                <g key={t.id} data-tray={t.id} data-testid={`floor-tray-${t.name}`} style={{ cursor: readOnly ? 'pointer' : 'move' }}>
+                <g
+                  key={t.id}
+                  data-tray={t.id}
+                  data-testid={`floor-tray-${t.name}`}
+                  data-level={under ? 'underfloor' : 'overhead'}
+                  opacity={used || sel ? 1 : 0.4}
+                  style={{ cursor: readOnly ? 'pointer' : 'move' }}
+                >
                   {/* The band is see-through to the pointer so racks under a tray stay easy to grab; the centre line selects the tray. */}
                   <path
                     d={d}
                     fill="none"
                     pointerEvents="none"
-                    stroke={sel ? 'rgba(254,80,0,0.35)' : 'rgba(110,122,140,0.38)'}
+                    stroke={sel ? 'rgba(254,80,0,0.35)' : under ? 'rgba(47,111,219,0.22)' : 'rgba(110,122,140,0.38)'}
                     strokeWidth={t.widthMm}
                     strokeLinejoin="round"
                     strokeLinecap="square"
@@ -516,9 +525,9 @@ export function FloorPlan() {
                     d={d}
                     fill="none"
                     pointerEvents="none"
-                    stroke={sel ? '#fe5000' : '#6e7a8c'}
+                    stroke={sel ? '#fe5000' : under ? '#2f6fdb' : '#6e7a8c'}
                     strokeWidth={px(1.2)}
-                    strokeDasharray={`${px(8)} ${px(5)}`}
+                    strokeDasharray={under ? `${px(2)} ${px(4)}` : `${px(8)} ${px(5)}`}
                   />
                   <path d={d} fill="none" stroke="transparent" strokeWidth={px(12)} pointerEvents="stroke" data-testid={`floor-tray-hit-${t.name}`} />
                   <text
@@ -531,7 +540,8 @@ export function FloorPlan() {
                     fontFamily="Arial, sans-serif"
                     transform={`rotate(${upright} ${(a.x + b.x) / 2} ${(a.y + b.y) / 2})`}
                   >
-                    {t.name} · {(t.heightMm / 1000).toFixed(2)} m
+                    {t.name} · {under ? `under floor, ${(t.heightMm / 1000).toFixed(2)} m deep` : `${(t.heightMm / 1000).toFixed(2)} m`}
+                    {used ? '' : ' (not used)'}
                   </text>
                   {sel &&
                     !readOnly &&

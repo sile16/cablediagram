@@ -10,8 +10,9 @@
 import * as THREE from 'three';
 import { category } from '../../catalog/categories';
 import { cable as cableById } from '../../catalog/media';
-import { rackToWorld, type CableRoute3D, type Model3D, type RackModel3D, type Vec3 } from '../../layout3d/model3d';
+import { rackToWorld, type CableRoute3D, type Model3D, type RackModel3D, type TrayJoin, type Vec3 } from '../../layout3d/model3d';
 import { MM_PER_U, RACK_19_MM } from '../../model/physical';
+import { trayBaseY } from '../../model/racks';
 import type { CableTray, CategoryId, Connection, Project } from '../../model/types';
 
 export interface FaceTextures {
@@ -167,6 +168,7 @@ export function buildScene(project: Project, model: Model3D, faces: Map<string, 
   // ---- Cable trays
   const trayMat = track(new THREE.MeshStandardMaterial({ color: 0x9da6b3, roughness: 0.55, metalness: 0.55, side: THREE.DoubleSide }));
   for (const t of model.trays) buildTray(group, t, trayMat, track, opts.showLabels);
+  for (const j of model.trayJoins) buildTrayJoin(group, j, trayMat, track);
 
   // ---- Cables
   const hidden = new Set(opts.hiddenCategories);
@@ -190,7 +192,7 @@ export function buildScene(project: Project, model: Model3D, faces: Map<string, 
     }
     bounds.expandByPoint(new THREE.Vector3(rm.rack.x, rm.dims.outerHeightMm, rm.rack.y));
   }
-  for (const t of model.trays) for (const q of t.points) bounds.expandByPoint(new THREE.Vector3(q.x, t.heightMm, q.y));
+  for (const t of model.trays) for (const q of t.points) bounds.expandByPoint(new THREE.Vector3(q.x, trayBaseY(t), q.y));
   if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-300, 0, -600), new THREE.Vector3(300, 2000, 600));
   const tile = 600;
   const span = Math.ceil((Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z) + 3000) / tile / 2) * 2 * tile;
@@ -337,6 +339,41 @@ function buildCabinet(
   }
 }
 
+/** A piece of tray between two trays that meet: a bridge across the gap (sloped if their heights differ) or a drop between crossing trays. */
+function buildTrayJoin(group: THREE.Group, j: TrayJoin, mat: THREE.Material, track: Track) {
+  const RAIL_H = 60;
+  const dx = j.b.x - j.a.x;
+  const dz = j.b.z - j.a.z;
+  const dy = j.b.y - j.a.y;
+  const flat = Math.hypot(dx, dz);
+  const len = Math.hypot(flat, dy);
+  if (len < 1) return;
+  // A vertical drop takes its heading from the tray it leaves.
+  const yaw = flat > 1 ? -Math.atan2(dz, dx) : -Math.atan2(j.dir.y, j.dir.x);
+  const seg = new THREE.Group();
+  seg.position.set((j.a.x + j.b.x) / 2, (j.a.y + j.b.y) / 2, (j.a.z + j.b.z) / 2);
+  // Pitch about the bridge's own z axis first, then turn it to its heading.
+  seg.rotation.set(0, yaw, Math.atan2(dy, flat), 'YZX');
+  // Overlap the trays a little so there's no seam.
+  const floor = new THREE.Mesh(track(new THREE.BoxGeometry(len + j.widthMm * 0.1, 4, j.widthMm)), mat);
+  floor.position.y = -2;
+  seg.add(floor);
+  const railGeo = track(new THREE.BoxGeometry(len, RAIL_H, 4));
+  for (const sz of [-1, 1]) {
+    const r = new THREE.Mesh(railGeo, mat);
+    r.position.set(0, RAIL_H / 2 - 4, (sz * j.widthMm) / 2);
+    seg.add(r);
+  }
+  group.add(seg);
+  // Corner plates where the piece meets each tray.
+  const plate = track(new THREE.CylinderGeometry(j.widthMm / 2, j.widthMm / 2, 4, 24));
+  for (const q of [j.a, j.b]) {
+    const c = new THREE.Mesh(plate, mat);
+    c.position.set(q.x, q.y - 2, q.z);
+    group.add(c);
+  }
+}
+
 /** A ladder-style tray: floor plate and two side rails per segment, with corner plates. */
 function buildTray(group: THREE.Group, t: CableTray, mat: THREE.Material, track: Track, showName: boolean) {
   const RAIL_H = 60;
@@ -346,7 +383,7 @@ function buildTray(group: THREE.Group, t: CableTray, mat: THREE.Material, track:
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     if (len < 1) continue;
     const seg = new THREE.Group();
-    seg.position.set((a.x + b.x) / 2, t.heightMm, (a.y + b.y) / 2);
+    seg.position.set((a.x + b.x) / 2, trayBaseY(t), (a.y + b.y) / 2);
     seg.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x);
     const floor = new THREE.Mesh(track(new THREE.BoxGeometry(len, 4, t.widthMm)), mat);
     floor.position.y = -2;
@@ -363,14 +400,14 @@ function buildTray(group: THREE.Group, t: CableTray, mat: THREE.Material, track:
   const corner = track(new THREE.CylinderGeometry(t.widthMm / 2, t.widthMm / 2, 4, 24));
   for (const q of t.points.slice(1, -1)) {
     const c = new THREE.Mesh(corner, mat);
-    c.position.set(q.x, t.heightMm - 2, q.y);
+    c.position.set(q.x, trayBaseY(t) - 2, q.y);
     group.add(c);
   }
   if (showName && t.points.length >= 2) {
     const a = t.points[0]!;
     const b = t.points[1]!;
     const s = labelSprite(t.name, track, 50, 'rgba(255,248,225,0.95)');
-    s.position.set((a.x + b.x) / 2, t.heightMm + 120, (a.y + b.y) / 2);
+    s.position.set((a.x + b.x) / 2, trayBaseY(t) + 120, (a.y + b.y) / 2);
     group.add(s);
   }
 }

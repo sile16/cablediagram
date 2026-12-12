@@ -25,7 +25,7 @@ import { buildPortMap, portTypeLabel } from '../export/portmap';
 import { changeCatalogModel } from '../model/factory';
 import { naturalCompare } from '../model/ids';
 import { findFreeRu, isRangeFree } from '../model/rack';
-import { devicesInRack, footprint, rackOf, trayLengthM } from '../model/racks';
+import { DEFAULT_UNDERFLOOR_TRAY_DEPTH_MM, defaultTrayHeightMm, devicesInRack, footprint, rackOf, trayInUse, trayLengthM } from '../model/racks';
 import type { AutoCableOptions, CableRoute, CableTray, CategoryId, Connection, Device, DeviceRole, PortDef, Project, Rack, RackRotation } from '../model/types';
 import { fetchPureDevice } from '../pure/client';
 import { parsePureUrl, PureUrlError, withFace } from '../pure/url';
@@ -1192,6 +1192,7 @@ function RackInspector({ rack, project }: { rack: Rack; project: Project }) {
 
 function TrayInspector({ tray }: { tray: CableTray }) {
   const s = store.getState();
+  const project = useStore((st) => st.project);
   const readOnly = useStore((st) => st.readOnly);
   const edit = (fn: (t: CableTray) => void) => s.commit((p) => fn(p.trays.find((t) => t.id === tray.id)!));
   return (
@@ -1200,15 +1201,57 @@ function TrayInspector({ tray }: { tray: CableTray }) {
       <Field label="Name" htmlFor="tr-name">
         <TextInput id="tr-name" value={tray.name} onCommit={(v) => edit((t) => void (t.name = v.trim() || t.name))} />
       </Field>
+      <Field
+        label="Level"
+        hint={
+          trayInUse(tray, project.cableRoute)
+            ? undefined
+            : `Not used: the project runs cables between racks ${project.cableRoute === 'underfloor' ? 'under the floor' : 'overhead'} (Project settings).`
+        }
+      >
+        <Seg<'overhead' | 'underfloor'>
+          ariaLabel="Tray level"
+          value={tray.level ?? 'overhead'}
+          onChange={(v) =>
+            edit((t) => {
+              if (v === (t.level ?? 'overhead')) return;
+              if (v === 'underfloor') {
+                t.level = 'underfloor';
+                t.heightMm = DEFAULT_UNDERFLOOR_TRAY_DEPTH_MM;
+              } else {
+                delete t.level;
+                t.heightMm = defaultTrayHeightMm(store.getState().project.racks);
+              }
+            })
+          }
+          options={[
+            { value: 'overhead', label: 'Overhead' },
+            { value: 'underfloor', label: 'Under the floor' },
+          ]}
+        />
+      </Field>
       <div className="row">
-        <Field label="Height above floor (mm)" htmlFor="tr-h">
-          <TextInput
-            id="tr-h"
-            value={String(tray.heightMm)}
-            validate={(v) => /^\d+$/.test(v) && Number(v) >= 500 && Number(v) <= 6000}
-            onCommit={(v) => edit((t) => void (t.heightMm = Number(v)))}
-          />
-        </Field>
+        {tray.level === 'underfloor' ? (
+          <Field label="Depth below floor (mm)" htmlFor="tr-h">
+            <TextInput
+              key="under"
+              id="tr-h"
+              value={String(tray.heightMm)}
+              validate={(v) => /^\d+$/.test(v) && Number(v) >= 50 && Number(v) <= 1500}
+              onCommit={(v) => edit((t) => void (t.heightMm = Number(v)))}
+            />
+          </Field>
+        ) : (
+          <Field label="Height above floor (mm)" htmlFor="tr-h">
+            <TextInput
+              key="over"
+              id="tr-h"
+              value={String(tray.heightMm)}
+              validate={(v) => /^\d+$/.test(v) && Number(v) >= 500 && Number(v) <= 6000}
+              onCommit={(v) => edit((t) => void (t.heightMm = Number(v)))}
+            />
+          </Field>
+        )}
         <Field label="Width">
           <Select
             ariaLabel="Tray width"

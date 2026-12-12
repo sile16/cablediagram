@@ -6,7 +6,7 @@ import { MM_PER_U, RACK_19_MM, rackDims } from '../model/physical';
 import { standardProject } from '../test/helpers';
 import { createCatalogDevice } from '../model/factory';
 import { newRack } from '../model/racks';
-import { cabinetCenterZ, computeModel3D, key3d, pathLength, rackToWorld } from './model3d';
+import { cabinetCenterZ, computeModel3D, key3d, pathLength, rackToWorld, trayJoins } from './model3d';
 import type { Connection, Project } from '../model/types';
 
 function cabled(): Project {
@@ -140,10 +140,68 @@ describe('servers and under-floor runs', () => {
     expect(r.trayIds).toEqual([]);
     expect(Math.min(...r.points.map((q) => q.y))).toBeLessThan(0);
     expect(Math.max(...r.points.map((q) => q.y))).toBeLessThan(Math.max(...over.points.map((q) => q.y)));
-    // Down from U40 is further than up, but no detour over the top.
     expect(r.routedMm).toBeGreaterThan(3000);
+    // With no under-floor tray the cable lies loose, which Issues flags.
+    expect(r.outsideTrayMm).toBeGreaterThan(2000);
+    expect(validateProject(p).some((i) => /no under-floor cable tray/.test(i.message))).toBe(true);
+
+    // An overhead tray isn't used under the floor; an under-floor tray beneath both racks is.
+    const y = p.racks[0]!.y;
+    const line = [
+      { x: p.racks[0]!.x - 200, y },
+      { x: r2.x + 200, y },
+    ];
+    p.trays.push({ id: 'over', name: 'Over', points: line, heightMm: 2600, widthMm: 300 });
+    expect(computeModel3D(p).routes[0]!.trayIds).toEqual([]);
+    p.trays.push({ id: 'under', name: 'Under', points: line, heightMm: 300, widthMm: 300, level: 'underfloor' });
+    const t = computeModel3D(p).routes[0]!;
+    expect(t.trayIds).toEqual(['under']);
+    expect(Math.min(...t.points.map((q) => q.y))).toBeCloseTo(-300 + 25);
+    expect(t.outsideTrayMm).toBeLessThan(2000);
     const issues = validateProject(p);
     expect(issues.some((i) => /cable tray/.test(i.message))).toBe(false);
+    // An under-floor tray never "runs over" a rack.
+    expect(issues.some((i) => /Under runs over/.test(i.message))).toBe(false);
+    // Back to overhead: the overhead tray carries it.
+    delete p.cableRoute;
+    expect(computeModel3D(p).routes[0]!.trayIds).toEqual(['over']);
+  });
+
+  it('joins trays that meet into one run: a bridge across a short gap, a drop where trays cross at different heights', () => {
+    const base = { widthMm: 300, heightMm: 2400 };
+    const a = {
+      ...base,
+      id: 'a',
+      name: 'A',
+      points: [
+        { x: 0, y: 0 },
+        { x: 2000, y: 0 },
+      ],
+    };
+    const gap = {
+      ...base,
+      id: 'b',
+      name: 'B',
+      points: [
+        { x: 2400, y: 0 },
+        { x: 4000, y: 0 },
+      ],
+    };
+    const cross = {
+      ...base,
+      id: 'c',
+      name: 'C',
+      points: [
+        { x: 1000, y: -1000 },
+        { x: 1000, y: 1000 },
+      ],
+    };
+    expect(trayJoins([a, gap])).toEqual([expect.objectContaining({ a: { x: 2000, y: 2400, z: 0 }, b: { x: 2400, y: 2400, z: 0 }, crossing: false })]);
+    expect(trayJoins([a, cross])).toEqual([]);
+    const lower = { ...cross, heightMm: 2100 };
+    expect(trayJoins([a, lower])).toEqual([expect.objectContaining({ a: { x: 1000, y: 2400, z: 0 }, b: { x: 1000, y: 2100, z: 0 }, crossing: true })]);
+    // Overhead and under-floor trays never join.
+    expect(trayJoins([a, { ...gap, level: 'underfloor' as const, heightMm: 300 }])).toEqual([]);
   });
 });
 

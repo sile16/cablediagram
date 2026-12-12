@@ -5,7 +5,7 @@
 
 import { uid } from './ids';
 import { rackDims } from './physical';
-import { DEFAULT_RACK_ID, type CableTray, type Device, type Project, type Rack } from './types';
+import { DEFAULT_RACK_ID, type CableRoute, type CableTray, type Device, type Project, type Rack } from './types';
 
 /** Gap left between neighbouring racks when placing them in a row. */
 const ROW_GAP_MM = 0;
@@ -57,6 +57,19 @@ export function nextTrayName(trays: CableTray[]): string {
 }
 
 /** Default tray height: about 300 mm above the tallest rack. */
+/** Default depth of an under-floor tray's bottom below the tile surface. */
+export const DEFAULT_UNDERFLOOR_TRAY_DEPTH_MM = 300;
+
+/** Height of a tray's bottom relative to the floor surface (negative under the floor). */
+export function trayBaseY(t: Pick<CableTray, 'heightMm' | 'level'>): number {
+  return t.level === 'underfloor' ? -t.heightMm : t.heightMm;
+}
+
+/** Whether a tray carries cables for the project's routing (overhead or under the floor). */
+export function trayInUse(t: Pick<CableTray, 'level'>, route: CableRoute | undefined): boolean {
+  return (t.level === 'underfloor') === (route === 'underfloor');
+}
+
 export function defaultTrayHeightMm(racks: Rack[]): number {
   const tallest = racks.reduce((m, r) => Math.max(m, rackDims(r).outerHeightMm), 0);
   return Math.ceil((tallest + 300) / 50) * 50;

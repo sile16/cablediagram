@@ -20,7 +20,7 @@ import {
 import { cableLengths } from '../layout3d/model3d';
 import { deviceDepthMm, deviceMount, rackDims } from '../model/physical';
 import { rackModel } from '../catalog/racks';
-import { footprint, rackOf } from '../model/racks';
+import { footprint, rackOf, trayInUse } from '../model/racks';
 import type { Connection, Device, Endpoint, PortDef, Project } from '../model/types';
 import { formatLength } from './lengths';
 
@@ -297,14 +297,15 @@ export function validateProject(project: Project): Issue[] {
     return a && b ? `${endLabel(a)} → ${endLabel(b)}` : 'Cable';
   };
   const noTray: string[] = [];
+  const under = project.cableRoute === 'underfloor';
   for (const [connId, r] of lengths) {
-    if (r.crossRack && !r.underfloor && r.trayIds.length === 0) noTray.push(connId);
+    if (r.crossRack && r.trayIds.length === 0) noTray.push(connId);
     // A tray over the middle of two deep racks leaves ~0.5 m at each end; more means the tray doesn't reach the racks.
     else if (r.crossRack && r.outsideTrayMm > 2000) {
       issues.push({
         severity: 'warning',
         connectionId: connId,
-        message: `${cableName(connId)} runs ${(r.outsideTrayMm / 1000).toFixed(1)} m outside a cable tray; extend a tray over both racks.`,
+        message: `${cableName(connId)} runs ${(r.outsideTrayMm / 1000).toFixed(1)} m outside a cable tray; extend ${under ? 'an under-floor tray beneath' : 'a tray over'} both racks.`,
       });
     }
     const conn = project.connections.find((x) => x.id === connId);
@@ -342,9 +343,13 @@ export function validateProject(project: Project): Issue[] {
       severity: 'warning',
       rackId: dev?.rackId,
       connectionIds: noTray,
-      message: project.trays.length
-        ? `${what} between racks that no connected cable tray links, so ${n === 1 ? 'it is' : 'they are'} routed straight over the top. Extend or join the trays on the Floor plan (tray ends within 0.6 m join).`
-        : `${what} between racks with no cable tray, so ${n === 1 ? 'it is' : 'they are'} routed straight over the top. Add a tray on the Floor plan.`,
+      message: under
+        ? project.trays.some((t) => trayInUse(t, project.cableRoute))
+          ? `${what} between racks that no connected under-floor tray links, so ${n === 1 ? 'it lies' : 'they lie'} loose under the floor. Extend or join the under-floor trays on the Floor plan (tray ends within 0.6 m join).`
+          : `${what} between racks with no under-floor cable tray, so ${n === 1 ? 'it lies' : 'they lie'} loose under the floor. Add an under-floor tray on the Floor plan.`
+        : project.trays.some((t) => trayInUse(t, project.cableRoute))
+          ? `${what} between racks that no connected cable tray links, so ${n === 1 ? 'it is' : 'they are'} routed straight over the top. Extend or join the trays on the Floor plan (tray ends within 0.6 m join).`
+          : `${what} between racks with no cable tray, so ${n === 1 ? 'it is' : 'they are'} routed straight over the top. Add a tray on the Floor plan.`,
     });
   }
 
@@ -394,7 +399,7 @@ export function validateProject(project: Project): Issue[] {
   }
 
   // Trays must clear the top of the racks they pass over.
-  for (const t of project.trays)
+  for (const t of project.trays.filter((x) => x.level !== 'underfloor'))
     for (const rack of project.racks) {
       const f = footprint(rack);
       const top = rackDims(rack).outerHeightMm;

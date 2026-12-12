@@ -13,7 +13,7 @@ import { uid } from '../model/ids';
 import { findFreeRu, isRangeFree } from '../model/rack';
 import type { PureFetchResult } from '../pure/client';
 import { rackDims } from '../model/physical';
-import { defaultTrayHeightMm, devicesInRack, newRack, nextRackName, nextRackPlacement, nextTrayName } from '../model/racks';
+import { DEFAULT_UNDERFLOOR_TRAY_DEPTH_MM, defaultTrayHeightMm, devicesInRack, newRack, nextRackName, nextRackPlacement, nextTrayName } from '../model/racks';
 import type { CableTray, CategoryId, Connection, Device, Endpoint, FloorPoint, PortDef, Project, Rack } from '../model/types';
 
 export function inferCategory(a: PortDef, b: PortDef): CategoryId {
@@ -170,6 +170,11 @@ export function addTray(project: Project, points: FloorPoint[]): CableTray {
     heightMm: defaultTrayHeightMm(project.racks),
     widthMm: 300,
   };
+  // New trays go where the project runs its cables.
+  if (project.cableRoute === 'underfloor') {
+    tray.level = 'underfloor';
+    tray.heightMm = DEFAULT_UNDERFLOOR_TRAY_DEPTH_MM;
+  }
   project.trays.push(tray);
   return tray;
 }

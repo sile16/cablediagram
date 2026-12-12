@@ -20,8 +20,9 @@
  * roof, up to the nearest cable tray, along the trays (shortest path), and down
  * into the other rack the same way. Without a tray it runs straight over the
  * top, which Issues flags. With `cableRoute: 'underfloor'` cables between racks
- * go down the manager instead, through the floor tile, and across under the
- * raised floor. Devices that slide out while cabled (servers) add a service loop. Lengths are the routed path plus a service-loop
+ * go down the manager instead, through the floor tile, and along the
+ * under-floor trays the same way (loose under the floor when no tray links the
+ * racks, which Issues also flags). Only trays of the project's level are used. Devices that slide out while cabled (servers) add a service loop. Lengths are the routed path plus a service-loop
  * allowance, rounded up to the next standard length for the cable kind.
  *
  * Pure and React-free so it can be unit tested and reused by the port map / BOM.
@@ -31,7 +32,7 @@ import { isCableManager } from '../catalog/devices';
 import { cable as cableById } from '../catalog/media';
 import { maxLengthM, orderLength } from '../cabling/lengths';
 import { MM_PER_U, RACK_19_MM, SERVICE_LOOP_M, deviceDepthMm, deviceMount, rackDims, slidesOut, type RackDims } from '../model/physical';
-import { rackOf } from '../model/racks';
+import { rackOf, trayBaseY, trayInUse } from '../model/racks';
 import {
   RACK_WIDTH,
   RU_HEIGHT,
@@ -123,6 +124,8 @@ export interface Model3D {
   ports: Map<string, Port3D>;
   routes: CableRoute3D[];
   trays: CableTray[];
+  /** Pieces joining trays that meet, drawn so joined trays read as one run. */
+  trayJoins: TrayJoin[];
   slackM: number;
 }
 
@@ -284,10 +287,23 @@ const lerp = (a: FloorPoint, b: FloorPoint, t: number): FloorPoint => ({ x: a.x 
  * Graph over the tray network: tray vertices, crossings between trays and
  * joins where a tray ends near another, plus the points where racks attach.
  */
-export function buildTrayGraph(trays: CableTray[], attachPoints: FloorPoint[] = []): TrayGraph {
+function traySegments(trays: CableTray[]): Seg[] {
   const segs: Seg[] = [];
   for (const tray of trays) for (let i = 0; i + 1 < tray.points.length; i++) segs.push({ tray, a: tray.points[i]!, b: tray.points[i + 1]!, ts: [0, 1] });
-  const links: { s1: number; t1: number; s2: number; t2: number }[] = [];
+  return segs;
+}
+
+interface TrayLink {
+  s1: number;
+  t1: number;
+  s2: number;
+  t2: number;
+  crossing: boolean;
+}
+
+/** Where trays meet: crossings, and tray ends within TRAY_JOIN_MM of another tray. Adds the split points to the segments. */
+function trayLinks(segs: Seg[]): TrayLink[] {
+  const links: TrayLink[] = [];
 
   // Crossings between different trays.
   for (let i = 0; i < segs.length; i++)
@@ -297,7 +313,7 @@ export function buildTrayGraph(trays: CableTray[], attachPoints: FloorPoint[] = 
       if (!hit) continue;
       segs[i]!.ts.push(hit.t);
       segs[j]!.ts.push(hit.u);
-      links.push({ s1: i, t1: hit.t, s2: j, t2: hit.u });
+      links.push({ s1: i, t1: hit.t, s2: j, t2: hit.u, crossing: true });
     }
   // Tray ends near another tray join it.
   segs.forEach((s, i) => {
@@ -313,10 +329,55 @@ export function buildTrayGraph(trays: CableTray[], attachPoints: FloorPoint[] = 
       });
       if (best && best.d > 1e-6) {
         segs[best.j]!.ts.push(best.t);
-        links.push({ s1: i, t1: t, s2: best.j, t2: best.t });
+        links.push({ s1: i, t1: t, s2: best.j, t2: best.t, crossing: false });
       }
     }
   });
+  return links;
+}
+
+/** A piece of tray joining two trays where they meet, so joined trays read as one continuous run. */
+export interface TrayJoin {
+  /** Tray-bottom points on each tray (world: x, z = plan; y = height). Equal x / z for a crossing at different heights. */
+  a: Vec3;
+  b: Vec3;
+  widthMm: number;
+  crossing: boolean;
+  /** Plan direction of the first tray's segment, for orienting a vertical drop. */
+  dir: FloorPoint;
+}
+
+/** Joins between trays of the same level (overhead / under the floor), for drawing. */
+export function trayJoins(trays: CableTray[]): TrayJoin[] {
+  const out: TrayJoin[] = [];
+  const seen = new Set<string>();
+  for (const level of [undefined, 'underfloor'] as const) {
+    const segs = traySegments(trays.filter((t) => t.points.length >= 2 && t.level === level));
+    for (const l of trayLinks(segs)) {
+      const s1 = segs[l.s1]!;
+      const s2 = segs[l.s2]!;
+      const p1 = lerp(s1.a, s1.b, l.t1);
+      const p2 = lerp(s2.a, s2.b, l.t2);
+      const a = { x: p1.x, y: trayBaseY(s1.tray), z: p1.y };
+      const b = { x: p2.x, y: trayBaseY(s2.tray), z: p2.y };
+      // Trays crossing at the same height already overlap; only a height change needs a piece.
+      if (l.crossing && Math.abs(a.y - b.y) < 1) continue;
+      // Two ends facing each other join both ways; draw the piece once.
+      const key = [a, b]
+        .map((q) => `${q.x.toFixed(0)},${q.y.toFixed(0)},${q.z.toFixed(0)}`)
+        .sort()
+        .join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ a, b, widthMm: Math.min(s1.tray.widthMm, s2.tray.widthMm), crossing: l.crossing, dir: { x: s1.b.x - s1.a.x, y: s1.b.y - s1.a.y } });
+    }
+  }
+  return out;
+}
+
+export function buildTrayGraph(trays: CableTray[], attachPoints: FloorPoint[] = []): TrayGraph {
+  const segs = traySegments(trays);
+  const links = trayLinks(segs);
   // Rack attachment points.
   const attachAt: { s: number; t: number; d: number }[] = [];
   for (const p of attachPoints) {
@@ -341,7 +402,7 @@ export function buildTrayGraph(trays: CableTray[], attachPoints: FloorPoint[] = 
     let n = index.get(k);
     if (n === undefined) {
       n = nodes.length;
-      nodes.push({ p, y: s.tray.heightMm + TRAY_FLOOR_MM, trayId: s.tray.id });
+      nodes.push({ p, y: trayBaseY(s.tray) + TRAY_FLOOR_MM, trayId: s.tray.id });
       index.set(k, n);
     }
     return n;
@@ -452,7 +513,9 @@ export function computeModel3D(project: Model3DInput): Model3D {
   }
 
   // Where cables leave each rack's roof: per side and face. These attach to the tray network.
-  const roofExit = (rm: RackModel3D, side: 'left' | 'right', face: Face): Vec3 => world(rm, { x: rm.channelX[side], y: rm.roofY, z: rm.postZ[face] });
+  // Where cables leave each rack, through the roof or (under-floor routing) through the floor tile below the cabinet.
+  const roofExit = (rm: RackModel3D, side: 'left' | 'right', face: Face): Vec3 =>
+    world(rm, { x: rm.channelX[side], y: underfloor ? rm.floorY : rm.roofY, z: rm.postZ[face] });
   const exits: FloorPoint[] = [];
   for (const rm of racks)
     for (const side of ['left', 'right'] as const)
@@ -461,7 +524,8 @@ export function computeModel3D(project: Model3DInput): Model3D {
         exits.push({ x: e.x, y: e.z });
       }
   const trays = project.trays.filter((t) => t.points.length >= 2);
-  const graph = trays.length && !underfloor ? buildTrayGraph(trays, exits) : undefined;
+  const usable = trays.filter((t) => trayInUse(t, project.cableRoute));
+  const graph = usable.length ? buildTrayGraph(usable, exits) : undefined;
 
   const devById = new Map(project.devices.map((d) => [d.id, d]));
 
@@ -607,7 +671,7 @@ export function computeModel3D(project: Model3DInput): Model3D {
           const upB = upToRoof(rb, pb.deviceId, lb, pb.face, sb)
             .map((v) => world(rb, v))
             .reverse();
-          const between = overhead(upA[upA.length - 1]!, upB[0]!, roofExit(ra, sa, pa.face), roofExit(rb, sb, pb.face));
+          const between = betweenRacks(upA[upA.length - 1]!, upB[0]!, roofExit(ra, sa, pa.face), roofExit(rb, sb, pb.face));
           const pts = [...upA, ...between.points, ...upB];
           const len = pathLength(pts);
           if (!best || len < best.len) best = { points: pts, len, sa, sb, outside: between.outsideMm, trays: between.trays };
@@ -619,7 +683,7 @@ export function computeModel3D(project: Model3DInput): Model3D {
       const upB = upToRoof(rb, pb.deviceId, lb, pb.face, best!.sb, laneB)
         .map((v) => world(rb, v))
         .reverse();
-      const between = overhead(upA[upA.length - 1]!, upB[0]!, roofExit(ra, best!.sa, pa.face), roofExit(rb, best!.sb, pb.face));
+      const between = betweenRacks(upA[upA.length - 1]!, upB[0]!, roofExit(ra, best!.sa, pa.face), roofExit(rb, best!.sb, pb.face));
       points = [...upA, ...between.points, ...upB];
       side = best!.sa;
       outsideTrayMm = between.outsideMm;
@@ -650,14 +714,13 @@ export function computeModel3D(project: Model3DInput): Model3D {
   }
 
   /**
-   * World path between two roof exits: via the trays when connected, else straight over the top.
-   * `exitA` / `exitB` are the registered roof exits the cables' lanes belong to; they pick the tray attach points.
+   * World path between two rack exits (roof, or floor when routing under the floor): via the trays in use when connected, else straight across.
+   * `exitA` / `exitB` are the registered exits the cables' lanes belong to; they pick the tray attach points.
    */
-  function overhead(a: Vec3, b: Vec3, exitA: Vec3, exitB: Vec3): { points: Vec3[]; outsideMm: number; trays: string[] } {
-    // Under the raised floor: across in two straight runs, at the depth both ends came down to.
-    if (underfloor) return { points: [{ x: b.x, y: a.y, z: a.z }], outsideMm: 0, trays: [] };
+  function betweenRacks(a: Vec3, b: Vec3, exitA: Vec3, exitB: Vec3): { points: Vec3[]; outsideMm: number; trays: string[] } {
     const direct = () => {
-      const y = Math.max(...racks.map((r) => r.roofY + r.dims.baseMm)) + OVER_TOP_MM;
+      // No tray: straight across, loose under the floor or over the top of the tallest rack.
+      const y = underfloor ? a.y : Math.max(...racks.map((r) => r.roofY + r.dims.baseMm)) + OVER_TOP_MM;
       return {
         points: [
           { ...a, y },
@@ -689,7 +752,7 @@ export function computeModel3D(project: Model3DInput): Model3D {
   // Keep the project's connection order for consumers.
   const order = new Map(project.connections.map((c, i) => [c.id, i]));
   routes.sort((x, y) => order.get(x.connId)! - order.get(y.connId)!);
-  return { racks, rackById, boxes, ports, routes, trays, slackM };
+  return { racks, rackById, boxes, ports, routes, trays, trayJoins: trayJoins(trays), slackM };
 }
 
 /** Lengths keyed by connection id, for the port map, BOM and issues. */

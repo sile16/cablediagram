@@ -207,9 +207,11 @@ export interface CableTray {
   name: string;
   /** At least two points. */
   points: FloorPoint[];
-  /** Height of the tray bottom above the floor, in mm. */
+  /** Overhead trays: height of the tray bottom above the floor. Under-floor trays: depth of the tray bottom below the tile surface. In mm. */
   heightMm: number;
   widthMm: number;
+  /** Under the raised floor instead of overhead (the default). Cables use the trays of the project's `cableRoute`. */
+  level?: 'underfloor';
 }
 
 export type DataMedia = 'sr-optics' | 'lr-optics' | 'bidi' | 'dac' | 'aoc';
