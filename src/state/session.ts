@@ -8,9 +8,10 @@
  */
 
 import { openIncoming, parseIncomingHash } from './incoming';
-import { loadAutosave, saveAutosave } from './persistence';
+import { AUTOSAVE_KEY, loadAutosave, saveAutosave } from './persistence';
+import { PREFS_KEY } from './quickBuildPrefs';
 import { keepLocalProject } from './projects';
-import { withUniqueId } from './library';
+import { LIBRARY_PREFIX, withUniqueId } from './library';
 import { decodeShareLink, parseShareHash } from './share';
 import { store } from './store';
 
@@ -20,9 +21,28 @@ function clearHash(): void {
   history.replaceState(history.state, '', location.pathname + location.search);
 }
 
+/**
+ * Remove this app's localStorage entries that the current version doesn't use
+ * (other format versions, the old single backup). Older data is never upgraded.
+ */
+export function removeStaleStorage(): void {
+  try {
+    const keep = (k: string) => k === AUTOSAVE_KEY || k === PREFS_KEY || k.startsWith(`${LIBRARY_PREFIX}:`);
+    const stale: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)!;
+      if (k.startsWith('cablediagram:') && !keep(k)) stale.push(k);
+    }
+    for (const k of stale) localStorage.removeItem(k);
+  } catch {
+    // Storage unavailable: nothing to clean.
+  }
+}
+
 /** Load the project for this page: a share link in the URL, else the autosave. */
 export async function openInitialProject(): Promise<void> {
   const s = store.getState();
+  removeStaleStorage();
   const link = parseShareHash(location.hash);
   if (!link) {
     const local = loadAutosave();

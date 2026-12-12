@@ -110,6 +110,18 @@ describe('opening share links', () => {
     expect(loadAutosave()!.name).toBe('Shared rack');
   });
 
+  it('removes storage from older versions and keeps the current project, list and Quick build settings', async () => {
+    saveAutosave(localRack());
+    localStorage.setItem('cablediagram:project:backup:v2', '{}');
+    localStorage.setItem('cablediagram:project:v1', '{}');
+    localStorage.setItem('cablediagram:quickbuild:v2', '{}');
+    localStorage.setItem('cablediagram:library:v2:index', '[]');
+    localStorage.setItem('other-app', 'x');
+    await openInitialProject();
+    expect(Object.keys(localStorage).sort()).toEqual(['cablediagram:library:v2:index', 'cablediagram:project:v2', 'cablediagram:quickbuild:v2', 'other-app']);
+    expect(store.getState().project.name).toBe('My own rack');
+  });
+
   it('a damaged link falls back to the local project in edit mode', async () => {
     saveAutosave(localRack());
     history.replaceState(null, '', '/#view&s=3z.damaged');

@@ -22,7 +22,7 @@ import {
   type RackRotation,
 } from '../model/types';
 
-const AUTOSAVE_KEY = `cablediagram:project:v${PROJECT_VERSION}`;
+export const AUTOSAVE_KEY = `cablediagram:project:v${PROJECT_VERSION}`;
 export const FILE_EXTENSION = '.cablediagram.json';
 
 export class ProjectFormatError extends Error {}

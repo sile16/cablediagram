@@ -11,7 +11,8 @@ import { uid } from '../model/ids';
 import { PROJECT_VERSION, type Project } from '../model/types';
 import { parseProject } from './persistence';
 
-const PREFIX = `cablediagram:library:v${PROJECT_VERSION}`;
+export const LIBRARY_PREFIX = `cablediagram:library:v${PROJECT_VERSION}`;
+const PREFIX = LIBRARY_PREFIX;
 const INDEX_KEY = `${PREFIX}:index`;
 const projectKey = (id: string) => `${PREFIX}:${id}`;
 

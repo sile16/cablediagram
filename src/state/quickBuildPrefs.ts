@@ -9,7 +9,7 @@ import { DEFAULT_AUTO_OPTIONS, type AutoCableOptions } from '../model/types';
 import { familyOf } from '../pure/url';
 import type { QuickBuildConfig } from './quickBuild';
 
-const PREFS_KEY = 'cablediagram:quickbuild:v2';
+export const PREFS_KEY = 'cablediagram:quickbuild:v2';
 
 export interface QuickBuildForm {
   projectName: string;
