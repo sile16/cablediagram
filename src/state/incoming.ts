@@ -4,12 +4,14 @@
  * With no local project (or an empty one) the system is built straight into a new, cabled
  * rack with the saved Quick build switch settings. Otherwise the user chooses in a dialog:
  * add it to a rack of the current project, or start a new project (the current one is kept
- * as the backup under File → Restore previous local project).
+ * in the Projects list).
  */
 
+import { emptyProject } from '../model/factory';
 import { fetchPureDevice, type PureFetchResult } from '../pure/client';
 import { parsePureUrl, PRD_API, PureUrlError } from '../pure/url';
-import { backupAutosave, loadAutosave, saveAutosave } from './persistence';
+import { loadAutosave, saveAutosave } from './persistence';
+import { keepInList } from './projects';
 import { quickBuild } from './quickBuild';
 import { formToConfig, loadQuickBuildPrefs, saveQuickBuildPrefs, withNetworkFor } from './quickBuildPrefs';
 import { store } from './store';
@@ -77,10 +79,12 @@ export async function openIncoming(link: IncomingLink, clearHash: () => void): P
   }
 }
 
-/** "New project" in the incoming dialog: keep the current project as the backup, then build. */
+/** "New project" in the incoming dialog: keep the current project in the Projects list, then build. */
 export async function startNewProjectWith(r: PureFetchResult): Promise<void> {
   const s = store.getState();
-  backupAutosave();
+  if (!keepInList(s.project)) return;
+  // Build into a fresh project, not over the one just kept.
+  s.loadProject(emptyProject());
   s.setBusy('Cabling the rack…');
   try {
     await buildNewProject(r);

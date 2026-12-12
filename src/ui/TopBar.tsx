@@ -3,8 +3,9 @@ import { useCallback, useRef, useState } from 'react';
 import { buildExportSvg, svgToPng } from '../export/image';
 import { bomCsv, portMapCsv } from '../export/portmap';
 import { computeScene } from '../layout/router';
-import { emptyProject } from '../model/factory';
-import { downloadBlob, downloadText, FILE_EXTENSION, loadBackup, parseProject, safeFilename, serializeProject } from '../state/persistence';
+import { downloadBlob, downloadText, FILE_EXTENSION, parseProject, safeFilename, serializeProject } from '../state/persistence';
+import { deleteCurrentProject, newProject, openAsNewProject } from '../state/projects';
+import { ProjectsDialog } from './ProjectsDialog';
 import { store, useStore } from '../state/store';
 import { Icon, Modal, Select, TextInput } from './common';
 import { useClickOutside } from './useClickOutside';
@@ -49,7 +50,8 @@ export function TopBar({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | nul
   const images = useStore((s) => s.images);
   const readOnly = useStore((s) => s.readOnly);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [confirmNew, setConfirmNew] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [projects, setProjects] = useState(false);
   const [help, setHelp] = useState(false);
   const [sharing, setSharing] = useState(false);
   const s = store.getState();
@@ -103,9 +105,10 @@ export function TopBar({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | nul
   const openFile = async (file: File) => {
     try {
       const p = parseProject(JSON.parse(await file.text()));
-      store.getState().loadProject(p);
+      const prev = store.getState().project;
+      if (!openAsNewProject(p)) return;
       await store.getState().hydratePureDevices();
-      store.getState().toast('success', `Opened "${p.name}".`);
+      store.getState().toast('success', `Opened "${p.name}".${prev.devices.length ? ` "${prev.name}" is in File → Projects.` : ''}`);
     } catch (e) {
       store.getState().toast('error', e instanceof Error ? e.message : 'Could not open that file.');
     }
@@ -147,11 +150,22 @@ export function TopBar({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | nul
             </button>
           ) : (
             <>
-              <button type="button" role="menuitem" onClick={() => (close(), setConfirmNew(true))}>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  const prev = store.getState().project;
+                  if (newProject() && prev.devices.length) s.toast('info', `Started a new project. "${prev.name}" is in File → Projects.`);
+                }}
+              >
                 New project
               </button>
+              <button type="button" role="menuitem" onClick={() => (close(), setProjects(true))}>
+                Projects…
+              </button>
               <button type="button" role="menuitem" onClick={() => (close(), fileRef.current?.click())}>
-                Open project…
+                Open project file…
               </button>
               <button
                 type="button"
@@ -161,19 +175,8 @@ export function TopBar({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | nul
                 Save project file <span className="menu-hint">Ctrl/⌘+S</span>
               </button>
               <div className="menu-sep" />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  close();
-                  const b = loadBackup();
-                  if (b) {
-                    s.loadProject(b);
-                    s.toast('info', `Restored "${b.name}" from before the last shared link was opened.`);
-                  } else s.toast('info', 'No earlier project to restore.');
-                }}
-              >
-                Restore previous local project
+              <button type="button" role="menuitem" onClick={() => (close(), setConfirmDelete(true))}>
+                Delete project…
               </button>
             </>
           )
@@ -291,31 +294,38 @@ export function TopBar({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | nul
         )}
       </Menu>
 
-      {confirmNew && (
+      {confirmDelete && (
         <Modal
-          title="Start a new project?"
-          onClose={() => setConfirmNew(false)}
+          title={`Delete "${project.name}"?`}
+          onClose={() => setConfirmDelete(false)}
           actions={
             <>
-              <button type="button" className="btn" onClick={() => setConfirmNew(false)}>
+              <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>
                 Cancel
               </button>
               <button
                 type="button"
-                className="btn primary"
+                className="btn danger"
+                data-testid="confirm-delete-project"
                 onClick={() => {
-                  setConfirmNew(false);
-                  s.replaceProject(emptyProject());
+                  const name = project.name;
+                  setConfirmDelete(false);
+                  setProjects(false);
+                  deleteCurrentProject();
+                  void store.getState().hydratePureDevices();
+                  const next = store.getState().project;
+                  s.toast('info', `Deleted "${name}".${next.devices.length ? ` Opened "${next.name}".` : ''}`);
                 }}
               >
-                New project
+                Delete project
               </button>
             </>
           }
         >
-          The current rack is cleared. You can undo with Ctrl/⌘+Z, or cancel and save it first from File → Save project file.
+          It is removed from this browser and can't be undone. Download it first (File → Save project file) if you may need it.
         </Modal>
       )}
+      {projects && <ProjectsDialog onClose={() => setProjects(false)} onDeleteCurrent={() => setConfirmDelete(true)} />}
       {help && <HelpDialog readOnly={readOnly} onClose={() => setHelp(false)} />}
       {sharing && <ShareDialog onClose={() => setSharing(false)} />}
     </header>

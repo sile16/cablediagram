@@ -174,6 +174,53 @@ test('servers: add one, it slides out with a service loop; cables between racks 
   await expect(page.getByText('Down the rack and across under the raised floor.')).toBeVisible();
 });
 
+test('projects: new, list, open, download, upload and delete', async ({ page }) => {
+  await buildRack(page);
+  const name = page.getByRole('banner').getByLabel('Project name');
+  await name.fill('Rack A');
+  await name.press('Enter');
+  const file = page.getByTestId('menu-file');
+
+  // New project keeps Rack A in the list.
+  await file.click();
+  await page.getByRole('menuitem', { name: 'New project' }).click();
+  await expect(page.getByText('"Rack A" is in File → Projects.')).toBeVisible();
+  await expect(page.getByTestId('quick-build')).toBeVisible();
+  await buildRack(page);
+  await name.fill('Rack B');
+  await name.press('Enter');
+
+  await file.click();
+  await page.getByRole('menuitem', { name: 'Projects…' }).click();
+  const dialog = page.getByTestId('projects-dialog');
+  await expect(dialog.getByTestId('storage-note')).toContainText('Saved in this browser: Chrome on');
+  await expect(dialog.getByTestId('project-row-current')).toContainText('Rack B');
+  const rowA = dialog.getByTestId('project-row').filter({ hasText: 'Rack A' });
+  await expect(rowA).toContainText('1 rack · 7 devices');
+
+  // Download Rack A, then upload it back as a second copy.
+  const [download] = await Promise.all([page.waitForEvent('download'), rowA.getByRole('button', { name: 'Download Rack A' }).click()]);
+  const path = (await download.path())!;
+  expect(download.suggestedFilename()).toMatch(/Rack.A/);
+  await dialog.getByTestId('projects-upload').setInputFiles({ name: 'Rack A.json', mimeType: 'application/json', buffer: await readFile(path) });
+  await expect(dialog.getByTestId('project-row').filter({ hasText: 'Rack A' })).toHaveCount(2);
+
+  // Open one copy of Rack A: Rack B moves into the list.
+  await rowA.first().getByRole('button', { name: 'Open' }).click();
+  await expect(name).toHaveValue('Rack A');
+  await file.click();
+  await page.getByRole('menuitem', { name: 'Projects…' }).click();
+  await expect(dialog.getByTestId('project-row').filter({ hasText: 'Rack B' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+
+  // Delete the open project: the most recently edited one opens.
+  await file.click();
+  await page.getByRole('menuitem', { name: 'Delete project…' }).click();
+  await page.getByTestId('confirm-delete-project').click();
+  await expect(page.getByText(/Deleted "Rack A"\. Opened "/)).toBeVisible();
+  await expect(name).not.toHaveValue('');
+});
+
 test('exports SVG and PNG images', async ({ page }) => {
   await buildRack(page);
   for (const kind of ['SVG', 'PNG']) {

@@ -1364,6 +1364,10 @@ table.grid td.wrap {
   box-shadow: var(--shadow-lg);
 }
 
+.modal.wide {
+  width: min(900px, calc(100vw - 32px));
+}
+
 .modal header {
   padding: 16px 18px 6px;
   font-weight: 650;
@@ -1662,4 +1666,95 @@ table.grid td.wrap {
 
 .rack-empty {
   padding: 4px 8px 8px;
+}
+
+/* ---- Projects dialog */
+.projects {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px;
+  gap: 18px;
+}
+@media (max-width: 720px) {
+  .projects {
+    grid-template-columns: 1fr;
+  }
+}
+.projects-toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.project-list {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  max-height: 52vh;
+  overflow: auto;
+}
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.project-row:last-child {
+  border-bottom: 0;
+}
+.project-row.current {
+  background: var(--accent-soft);
+}
+.project-row .grow {
+  min-width: 0;
+  flex: 1;
+}
+.project-row .pname {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-row .meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.project-row .actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.badge-open {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 0 6px;
+  margin-left: 6px;
+}
+.storage-note {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.5;
+  align-self: start;
+}
+.storage-note strong {
+  color: var(--text);
+}
+.storage-note p {
+  margin: 0 0 8px;
+}
+.storage-note p:last-child {
+  margin-bottom: 0;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

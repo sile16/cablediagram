@@ -118,7 +118,7 @@ function IncomingChoice({ r, onClose }: { r: PureFetchResult; onClose: () => voi
       ) : (
         <p className="small" style={{ lineHeight: 1.45 }}>
           Builds a new cabled rack around {name} with your Quick build switch settings. &ldquo;{project.name}&rdquo; is kept under{' '}
-          <strong>File → Restore previous local project</strong>.
+          <strong>File → Projects</strong>.
         </p>
       )}
       {error && <div className="note error">{error}</div>}

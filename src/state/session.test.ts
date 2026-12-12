@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { autoCable } from '../cabling/autocable';
 import { standardProject } from '../test/helpers';
-import { loadAutosave, loadBackup, saveAutosave } from './persistence';
+import { listProjects } from './library';
+import { loadAutosave, saveAutosave } from './persistence';
 import { makeEditableCopy, openInitialProject, startAutosave } from './session';
 import { shareHash } from './share';
 import { store } from './store';
@@ -62,7 +63,7 @@ describe('opening share links', () => {
     vi.advanceTimersByTime(2000);
     window.dispatchEvent(new Event('beforeunload'));
     expect(localStorage.getItem(AUTOSAVE_KEY)).toBe(before);
-    expect(loadBackup()).toBeUndefined();
+    expect(listProjects()).toEqual([]);
   });
 
   it('refuses edits in view-only mode', async () => {
@@ -78,7 +79,7 @@ describe('opening share links', () => {
     expect(store.getState().tool).toBe('select');
   });
 
-  it('making an editable copy backs up the local project and saves the copy', async () => {
+  it('making an editable copy keeps the local project in the list and saves the copy', async () => {
     saveAutosave(localRack());
     history.replaceState(null, '', `/${await shareHash(sharedRack(), 'view')}`);
     await openInitialProject();
@@ -87,7 +88,7 @@ describe('opening share links', () => {
     makeEditableCopy();
     expect(store.getState().readOnly).toBe(false);
     expect(location.hash).toBe('');
-    expect(loadBackup()!.name).toBe('My own rack');
+    expect(listProjects().map((e) => e.name)).toEqual(['My own rack']);
     expect(loadAutosave()!.name).toBe('Shared rack');
 
     vi.useFakeTimers();
@@ -96,7 +97,7 @@ describe('opening share links', () => {
     expect(loadAutosave()!.name).toBe('Edited copy');
   });
 
-  it('edit links replace the local project, keep a backup and clear the hash', async () => {
+  it('edit links open in place of the local project, keep it in the list and clear the hash', async () => {
     saveAutosave(localRack());
     const shared = sharedRack();
     history.replaceState(null, '', `/${await shareHash(shared, 'edit')}`);
@@ -105,7 +106,7 @@ describe('opening share links', () => {
     expect(s.readOnly).toBe(false);
     expect(s.project.connections).toHaveLength(shared.connections.length);
     expect(location.hash).toBe('');
-    expect(loadBackup()!.name).toBe('My own rack');
+    expect(listProjects().map((e) => e.name)).toEqual(['My own rack']);
     expect(loadAutosave()!.name).toBe('Shared rack');
   });
 

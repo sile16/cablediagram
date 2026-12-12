@@ -33,7 +33,7 @@ Build a cabled diagram of a data-center rack in a few clicks. Pure Storage Flash
   - Project file.
   - Share link: the whole rack is compressed into the link (nothing is uploaded), as an editable copy or view only.
 
-Everything runs in the browser. Projects autosave locally, and nothing is uploaded except requests to purerackdiagram.
+Everything runs in the browser. Projects autosave locally as you edit, and File → Projects lists every project kept in this browser (open, download, upload, delete). Nothing is uploaded except requests to purerackdiagram.
 
 ## Development
 

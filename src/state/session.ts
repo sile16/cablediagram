@@ -2,13 +2,15 @@
  * Start-up and session wiring: open a share link or the autosaved project,
  * keep the autosave up to date, and switch a view-only link to an editable copy.
  *
- * Edit links replace the local project (the previous one is kept as a backup).
+ * Edit links open as the current project; the previous one is kept in the Projects list.
  * View-only links never read or write the autosave: the viewer's own project
  * stays untouched until they choose "Make an editable copy".
  */
 
 import { openIncoming, parseIncomingHash } from './incoming';
-import { backupAutosave, loadAutosave, saveAutosave } from './persistence';
+import { loadAutosave, saveAutosave } from './persistence';
+import { keepLocalProject } from './projects';
+import { withUniqueId } from './library';
 import { decodeShareLink, parseShareHash } from './share';
 import { store } from './store';
 
@@ -39,11 +41,17 @@ export async function openInitialProject(): Promise<void> {
       // Keep the link in the address bar so a reload shows the same rack.
       s.loadProject(p);
     } else {
-      backupAutosave();
-      s.loadProject(p);
-      saveAutosave(p);
+      const local = loadAutosave();
+      if (!keepLocalProject()) {
+        if (local) s.loadProject(local);
+        clearHash();
+        return;
+      }
+      const opened = withUniqueId(p, local ? [local.id] : []);
+      s.loadProject(opened);
+      saveAutosave(opened);
       clearHash();
-      s.toast('info', `Opened shared rack "${p.name}". Your previous local project is under File → Restore previous local project.`);
+      s.toast('info', `Opened shared rack "${p.name}".${local ? ` "${local.name}" is in File → Projects.` : ''}`);
     }
   } catch (e) {
     s.setReadOnly(false);
@@ -88,9 +96,12 @@ export function watchShareLinks(): () => void {
 export function makeEditableCopy(): void {
   const s = store.getState();
   if (!s.readOnly) return;
-  backupAutosave();
+  const local = loadAutosave();
+  if (!keepLocalProject()) return;
   s.setReadOnly(false);
-  saveAutosave(s.project);
+  const copy = withUniqueId(s.project, local ? [local.id] : []);
+  if (copy !== s.project) s.loadProject(copy);
+  saveAutosave(copy);
   clearHash();
-  s.toast('info', `"${s.project.name}" is now your editable copy. Your previous local project is under File → Restore previous local project.`);
+  s.toast('info', `"${copy.name}" is now your editable copy.${local ? ` "${local.name}" is in File → Projects.` : ''}`);
 }

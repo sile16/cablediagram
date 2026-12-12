@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { buildRack, cableCount, expect, failPureApi, getShareLink, mockPureApi, test, watchErrors } from './fixtures';
 
 const AUTOSAVE_KEY = 'cablediagram:project:v2';
-const BACKUP_KEY = 'cablediagram:project:backup:v2';
+const LIBRARY_INDEX_KEY = 'cablediagram:library:v2:index';
 
 const storageItem = (page: Page, key: string) => page.evaluate((k) => localStorage.getItem(k), key);
 
@@ -83,7 +83,7 @@ test('view-only link is read only and leaves the viewer’s own project alone', 
   // Nothing was written to the shared localStorage, even after the debounce.
   await viewer.waitForTimeout(1000);
   expect(await storageItem(viewer, AUTOSAVE_KEY)).toBe(before);
-  expect(await storageItem(viewer, BACKUP_KEY)).toBeNull();
+  expect(await storageItem(viewer, LIBRARY_INDEX_KEY)).toBeNull();
   // A reload shows the same read-only rack.
   expect(viewer.url()).toContain('#view&s=');
   await viewer.reload();
@@ -92,7 +92,7 @@ test('view-only link is read only and leaves the viewer’s own project alone', 
   expect(errors).toEqual([]);
 });
 
-test('make an editable copy switches to editing and keeps a backup', async ({ page, context }) => {
+test('make an editable copy switches to editing and keeps the local project in the list', async ({ page, context }) => {
   await buildRack(page);
   await renameProject(page, 'Shared rack');
   const url = await getShareLink(page, 'View only');
@@ -112,15 +112,16 @@ test('make an editable copy switches to editing and keeps a backup', async ({ pa
   await expect(nameInput(viewer)).toHaveValue('Shared rack');
   expect(new URL(viewer.url()).hash).toBe('');
   expect(JSON.parse((await storageItem(viewer, AUTOSAVE_KEY))!).name).toBe('Shared rack');
-  expect(JSON.parse((await storageItem(viewer, BACKUP_KEY))!).name).toBe('My rack');
+  expect(JSON.parse((await storageItem(viewer, LIBRARY_INDEX_KEY))!).map((e: { name: string }) => e.name)).toEqual(['My rack']);
 
   // The copy is editable and autosaves.
   await renameProject(viewer, 'Edited copy');
   await waitForAutosave(viewer, 'Edited copy');
 
-  // The previous local project can be restored.
+  // The previous local project is in the Projects list and opens again.
   await viewer.getByTestId('menu-file').click();
-  await viewer.getByRole('menuitem', { name: 'Restore previous local project' }).click();
+  await viewer.getByRole('menuitem', { name: 'Projects…' }).click();
+  await viewer.getByTestId('project-row').filter({ hasText: 'My rack' }).getByRole('button', { name: 'Open' }).click();
   await expect(nameInput(viewer)).toHaveValue('My rack');
   expect(errors).toEqual([]);
 });

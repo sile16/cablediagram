@@ -30,13 +30,15 @@ type IconName =
   | 'panelLeft'
   | 'panelRight'
   | 'rotate'
-  | 'tray';
+  | 'tray'
+  | 'upload';
 
 const PATHS: Record<IconName, string> = {
   undo: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
   redo: 'm15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13',
   fit: 'M3 9V5a2 2 0 0 1 2-2h4M15 3h4a2 2 0 0 1 2 2v4M21 15v4a2 2 0 0 1-2 2h-4M9 21H5a2 2 0 0 1-2-2v-4',
   plus: 'M12 5v14M5 12h14',
+  upload: 'M12 16V4m-5 5 5-5 5 5M5 20h14',
   minus: 'M5 12h14',
   cursor: 'm4 4 7 17 2.5-7.5L21 11z',
   cable: 'M4 6h4v4H4zM16 14h4v4h-4zM8 8c6 0 2 8 8 8',
@@ -239,7 +241,21 @@ export function TextInput({
   );
 }
 
-export function Modal({ title, children, actions, onClose }: { title: string; children: ReactNode; actions: ReactNode; onClose: () => void }) {
+export function Modal({
+  title,
+  children,
+  actions,
+  onClose,
+  wide,
+  testId,
+}: {
+  title: string;
+  children: ReactNode;
+  actions: ReactNode;
+  onClose: () => void;
+  wide?: boolean;
+  testId?: string;
+}) {
   const id = useId();
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -249,7 +265,7 @@ export function Modal({ title, children, actions, onClose }: { title: string; ch
   // Portal to <body> so a dialog opened from the dark top bar doesn't inherit its styles.
   return createPortal(
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby={id}>
+      <div className={wide ? 'modal wide' : 'modal'} role="dialog" aria-modal="true" aria-labelledby={id} data-testid={testId}>
         <header id={id}>{title}</header>
         <div className="modal-body">{children}</div>
         <footer>{actions}</footer>

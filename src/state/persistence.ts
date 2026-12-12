@@ -23,7 +23,6 @@ import {
 } from '../model/types';
 
 const AUTOSAVE_KEY = `cablediagram:project:v${PROJECT_VERSION}`;
-const BACKUP_KEY = `cablediagram:project:backup:v${PROJECT_VERSION}`;
 export const FILE_EXTENSION = '.cablediagram.json';
 
 export class ProjectFormatError extends Error {}
@@ -175,25 +174,6 @@ export function saveAutosave(p: Project): void {
 export function loadAutosave(): Project | undefined {
   try {
     const raw = localStorage.getItem(AUTOSAVE_KEY);
-    return raw ? parseProject(JSON.parse(raw)) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Keep the previous local project before replacing it with a shared one. */
-export function backupAutosave(): void {
-  try {
-    const raw = localStorage.getItem(AUTOSAVE_KEY);
-    if (raw) localStorage.setItem(BACKUP_KEY, raw);
-  } catch {
-    // ignore
-  }
-}
-
-export function loadBackup(): Project | undefined {
-  try {
-    const raw = localStorage.getItem(BACKUP_KEY);
     return raw ? parseProject(JSON.parse(raw)) : undefined;
   } catch {
     return undefined;
