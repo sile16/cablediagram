@@ -159,6 +159,21 @@ test('floor plan shows the rack posts and rails, and the vertical manager space 
   await expect(posts.locator('polygon', { has: page.locator('title', { hasText: 'Vertical cable manager space' }) })).toHaveCount(2);
 });
 
+test('servers: add one, it slides out with a service loop; cables between racks can run under the floor', async ({ page }) => {
+  await buildRack(page);
+  await page.getByTestId('left-tab-devices').click();
+  await page.getByRole('button', { name: 'Switch / server' }).click();
+  await page.getByRole('radio', { name: 'Server' }).click();
+  await page.getByRole('button', { name: 'Add to rack' }).click();
+  await expect(page.getByText(/service loop so it can slide out/)).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /Slides out while cabled/ })).toBeChecked();
+  await page.screenshot({ path: test.info().outputPath('server.png') });
+  // Project setting.
+  await page.getByRole('button', { name: 'Close inspector' }).click();
+  await page.getByRole('radio', { name: 'Under the floor' }).click();
+  await expect(page.getByText('Down the rack and across under the raised floor.')).toBeVisible();
+});
+
 test('exports SVG and PNG images', async ({ page }) => {
   await buildRack(page);
   for (const kind of ['SVG', 'PNG']) {

@@ -298,7 +298,7 @@ export function validateProject(project: Project): Issue[] {
   };
   const noTray: string[] = [];
   for (const [connId, r] of lengths) {
-    if (r.crossRack && r.trayIds.length === 0) noTray.push(connId);
+    if (r.crossRack && !r.underfloor && r.trayIds.length === 0) noTray.push(connId);
     // A tray over the middle of two deep racks leaves ~0.5 m at each end; more means the tray doesn't reach the racks.
     else if (r.crossRack && r.outsideTrayMm > 2000) {
       issues.push({

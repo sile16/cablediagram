@@ -132,6 +132,9 @@ export function defaultDepthMm(d: Pick<Device, 'kind' | 'role' | 'heightRu'>): n
       return 300;
     case 'patch':
       return 120;
+    case 'server':
+      // A typical 1U / 2U two-socket server (an estimate; set the model's depth for exact lengths).
+      return 750;
     case 'fc':
       return 440;
     case 'data':
@@ -150,9 +153,19 @@ export function deviceDepthMm(d: Device): number {
   return d.depthMm && d.depthMm > 0 ? d.depthMm : typicalDepthMm(d);
 }
 
-/** Pure systems mount on the front rails; switches and panels on the rails of the face their ports are on. */
+/** Pure systems and servers mount on the front rails; switches and panels on the rails of the face their ports are on. */
 export function deviceMount(d: Device): Face {
-  return d.mount ?? (d.kind === 'pure' ? 'front' : d.portsFace);
+  if (d.mount) return d.mount;
+  if (d.kind === 'pure') return 'front';
+  return catalogModel(d.model)?.mount ?? d.portsFace;
+}
+
+/** Extra cable a device that slides out on its rails while cabled needs at each of its cables: 3 ft. */
+export const SERVICE_LOOP_M = 0.9;
+
+/** Whether a device slides out while cabled (servers by default). */
+export function slidesOut(d: Pick<Device, 'role' | 'serviceLoop'>): boolean {
+  return d.serviceLoop ?? d.role === 'server';
 }
 
 function clamp(v: number, lo: number, hi: number): number {

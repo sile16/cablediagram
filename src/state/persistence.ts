@@ -63,6 +63,7 @@ export function parseProject(value: unknown): Project {
   };
   // Zero slack is a valid choice.
   if (typeof v.cableSlackM === 'number' && Number.isFinite(v.cableSlackM) && v.cableSlackM >= 0) out.cableSlackM = v.cableSlackM;
+  if (v.cableRoute === 'underfloor') out.cableRoute = 'underfloor';
   return out;
 }
 
@@ -143,6 +144,7 @@ function rehydrateDevice(d: Device, rackId: string): Device {
           .map((p) => ({ ...p, speeds: Array.isArray(p.speeds) ? p.speeds : [], services: Array.isArray(p.services) ? p.services : [] }))
       : [],
   };
+  if (typeof out.serviceLoop !== 'boolean') delete out.serviceLoop;
   if (d.kind === 'catalog' && out.ports.length === 0) {
     const m = catalogModel(d.model);
     if (m) {

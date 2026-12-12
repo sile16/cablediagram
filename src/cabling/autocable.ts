@@ -374,7 +374,7 @@ export function autoCable(project: Project, opts: AutoCableOptions = project.aut
   if ((opts.switchMgmt || opts.dataSwitchMgmt) && mgmtSw.length) {
     const managed = [
       ...(opts.dataSwitchMgmt ? dataSw : []),
-      ...(opts.switchMgmt ? [...fcSw, ...project.devices.filter((d) => d.role === 'other' && d.kind === 'catalog')] : []),
+      ...(opts.switchMgmt ? [...fcSw, ...project.devices.filter((d) => (d.role === 'other' || d.role === 'server') && d.kind === 'catalog')] : []),
     ];
     managed.forEach((sw, i) => {
       const p = sw.ports.find((x) => x.id === 'mgmt0');

@@ -19,7 +19,9 @@
  * ports on the same face go direct, or through the horizontal manager they share. Between racks, a cable goes up the manager and out of the
  * roof, up to the nearest cable tray, along the trays (shortest path), and down
  * into the other rack the same way. Without a tray it runs straight over the
- * top, which Issues flags. Lengths are the routed path plus a service-loop
+ * top, which Issues flags. With `cableRoute: 'underfloor'` cables between racks
+ * go down the manager instead, through the floor tile, and across under the
+ * raised floor. Devices that slide out while cabled (servers) add a service loop. Lengths are the routed path plus a service-loop
  * allowance, rounded up to the next standard length for the cable kind.
  *
  * Pure and React-free so it can be unit tested and reused by the port map / BOM.
@@ -28,7 +30,7 @@
 import { isCableManager } from '../catalog/devices';
 import { cable as cableById } from '../catalog/media';
 import { maxLengthM, orderLength } from '../cabling/lengths';
-import { MM_PER_U, RACK_19_MM, deviceDepthMm, deviceMount, rackDims, type RackDims } from '../model/physical';
+import { MM_PER_U, RACK_19_MM, SERVICE_LOOP_M, deviceDepthMm, deviceMount, rackDims, slidesOut, type RackDims } from '../model/physical';
 import { rackOf } from '../model/racks';
 import {
   RACK_WIDTH,
@@ -91,6 +93,10 @@ export interface CableRoute3D {
   outsideTrayMm: number;
   /** Trays the cable runs through, in order. */
   trayIds: string[];
+  /** Runs between racks under the raised floor. */
+  underfloor: boolean;
+  /** Service-loop allowance included in neededM for ends on devices that slide out, in metres. */
+  serviceLoopM: number;
 }
 
 export interface RackModel3D {
@@ -106,6 +112,8 @@ export interface RackModel3D {
   channelX: Record<'left' | 'right', number>;
   /** Height where cables leave through the roof. */
   roofY: number;
+  /** Height where cables run under the raised floor (local, below the cabinet's base). */
+  floorY: number;
 }
 
 export interface Model3D {
@@ -130,6 +138,8 @@ const POST_MM = 40;
 const DIRECT_DY_MM = 3 * MM_PER_U;
 /** Cables leave a rack this far above the top of the 19" opening (through the roof). */
 const ROOF_MM = 70;
+/** Under a raised floor, cables run this far below the tile surface. */
+const UNDERFLOOR_MM = 150;
 /** Without a tray, cables between racks run this far above the taller rack. */
 const OVER_TOP_MM = 150;
 /** Cables lie on the tray floor. */
@@ -222,7 +232,7 @@ function rackModel(rack: Rack, devices: Device[], boxes: Map<string, Box3D>, sla
   // Vertical managers sit in the side space; in a narrow (600 mm) rack that's the gap beside the rails.
   const inset = Math.max(12, Math.min(dims.sideSpaceMm / 2, 70));
   const channelX = { left: -inset, right: RACK_19_MM + inset };
-  return { rack, dims, channelZ, postZ, doorZ, channelX, roofY: dims.heightMm + ROOF_MM };
+  return { rack, dims, channelZ, postZ, doorZ, channelX, roofY: dims.heightMm + ROOF_MM, floorY: -dims.baseMm - UNDERFLOOR_MM };
 }
 
 // ---------------------------------------------------------------- tray network
@@ -406,8 +416,11 @@ export function buildTrayGraph(trays: CableTray[], attachPoints: FloorPoint[] = 
 
 // ---------------------------------------------------------------- model
 
-export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devices' | 'connections' | 'cableSlackM'>): Model3D {
+export type Model3DInput = Pick<Project, 'racks' | 'trays' | 'devices' | 'connections' | 'cableSlackM' | 'cableRoute'>;
+
+export function computeModel3D(project: Model3DInput): Model3D {
   const slackM = project.cableSlackM ?? rackDims({ heightRu: 1 }).slackM;
+  const underfloor = project.cableRoute === 'underfloor';
   const boxes = new Map<string, Box3D>();
   const devRack = new Map<string, Rack>();
   for (const d of project.devices) {
@@ -448,7 +461,7 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
         exits.push({ x: e.x, y: e.z });
       }
   const trays = project.trays.filter((t) => t.points.length >= 2);
-  const graph = trays.length ? buildTrayGraph(trays, exits) : undefined;
+  const graph = trays.length && !underfloor ? buildTrayGraph(trays, exits) : undefined;
 
   const devById = new Map(project.devices.map((d) => [d.id, d]));
 
@@ -542,13 +555,13 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
     const ch = rm.channelZ[face];
     return [local, o, { x: o.x, y: o.y, z: ch }, { x: cx, y: o.y, z: ch }];
   };
-  /** Local path from a port to its side manager at the post, then up it to the roof (port first). */
+  /** Local path from a port to its side manager at the post, then up it out of the roof, or down it under the floor (port first). */
   const upToRoof = (rm: RackModel3D, deviceId: string, local: Vec3, face: Face, side: 'left' | 'right', lane?: Lane): Vec3[] => {
     const cx = lane?.cx ?? rm.channelX[side];
     const z = laneZ(rm, face, lane?.row ?? 0);
     const across = toSide(rm, deviceId, local, face, cx);
     const y = across[across.length - 1]!.y;
-    return [...across, { x: cx, y, z }, { x: cx, y: rm.roofY, z }];
+    return [...across, { x: cx, y, z }, { x: cx, y: underfloor ? rm.floorY : rm.roofY, z }];
   };
 
   for (const plan of plans) {
@@ -614,7 +627,8 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
     }
     points = dedupe(points);
     const routedMm = pathLength(points);
-    const neededM = routedMm / 1000 + slackM;
+    const serviceLoopM = [conn.a.deviceId, conn.b.deviceId].filter((id) => slidesOut(devById.get(id)!)).length * SERVICE_LOOP_M;
+    const neededM = routedMm / 1000 + slackM + serviceLoopM;
     const c = cableById(conn.cable);
     const ol = c ? orderLength(c.kind, neededM, maxLengthM(c)) : { lengthM: Math.ceil(neededM), tooLong: false };
     const override = conn.lengthM !== undefined && conn.lengthM > 0;
@@ -630,6 +644,8 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
       crossRack: ra !== rb,
       outsideTrayMm,
       trayIds,
+      underfloor: underfloor && ra !== rb,
+      serviceLoopM,
     });
   }
 
@@ -638,6 +654,8 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
    * `exitA` / `exitB` are the registered roof exits the cables' lanes belong to; they pick the tray attach points.
    */
   function overhead(a: Vec3, b: Vec3, exitA: Vec3, exitB: Vec3): { points: Vec3[]; outsideMm: number; trays: string[] } {
+    // Under the raised floor: across in two straight runs, at the depth both ends came down to.
+    if (underfloor) return { points: [{ x: b.x, y: a.y, z: a.z }], outsideMm: 0, trays: [] };
     const direct = () => {
       const y = Math.max(...racks.map((r) => r.roofY + r.dims.baseMm)) + OVER_TOP_MM;
       return {
@@ -675,6 +693,6 @@ export function computeModel3D(project: Pick<Project, 'racks' | 'trays' | 'devic
 }
 
 /** Lengths keyed by connection id, for the port map, BOM and issues. */
-export function cableLengths(project: Pick<Project, 'racks' | 'trays' | 'devices' | 'connections' | 'cableSlackM'>): Map<string, CableRoute3D> {
+export function cableLengths(project: Model3DInput): Map<string, CableRoute3D> {
   return new Map(computeModel3D(project).routes.map((r) => [r.connId, r]));
 }

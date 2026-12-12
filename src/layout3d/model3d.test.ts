@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { autoCable } from '../cabling/autocable';
+import { validateProject } from '../cabling/validate';
 import { orderLength } from '../cabling/lengths';
 import { MM_PER_U, RACK_19_MM, rackDims } from '../model/physical';
 import { standardProject } from '../test/helpers';
@@ -80,6 +81,69 @@ describe('computeModel3D', () => {
     const wide = computeModel3D(p);
     expect(wide.racks[0]!.channelX.left).toBeLessThan(narrow.racks[0]!.channelX.left);
     expect(wide.racks[0]!.channelX.right).toBeGreaterThan(narrow.racks[0]!.channelX.right);
+  });
+});
+
+describe('servers and under-floor runs', () => {
+  it('adds a 3 ft service loop to cables of devices that slide out (servers by default)', () => {
+    const p = standardProject();
+    const sw = p.devices.find((d) => d.name === 'MGMT-SW-A')!;
+    const srv = createCatalogDevice('srv-1u-2x25g', 'SRV-01', 20);
+    expect(srv.role).toBe('server');
+    p.devices.push(srv);
+    const lom = srv.ports.find((x) => x.name === 'LOM1')!;
+    p.connections = [
+      {
+        id: 's1',
+        a: { deviceId: srv.id, portId: lom.id, optic: null },
+        b: { deviceId: sw.id, portId: sw.ports.find((x) => x.cage === 'rj45' && x.id !== 'mgmt0')!.id, optic: null },
+        cable: 'cat6a',
+        category: 'mgmt',
+        auto: false,
+      },
+    ];
+    const m = computeModel3D(p);
+    const r = m.routes[0]!;
+    expect(r.serviceLoopM).toBeCloseTo(0.9);
+    expect(r.neededM).toBeCloseTo(r.routedMm / 1000 + m.slackM + 0.9);
+    // Servers sit on the front rails with their ports at the rear.
+    expect(m.boxes.get(srv.id)!.z0).toBe(0);
+    srv.serviceLoop = false;
+    expect(computeModel3D(p).routes[0]!.serviceLoopM).toBe(0);
+    sw.serviceLoop = true;
+    srv.serviceLoop = true;
+    expect(computeModel3D(p).routes[0]!.serviceLoopM).toBeCloseTo(1.8);
+  });
+
+  it('runs cables between racks under the raised floor when the project says so', () => {
+    const p = standardProject();
+    const r2 = { ...newRack('Rack 2'), x: p.racks[0]!.x + 3000, y: p.racks[0]!.y };
+    p.racks.push(r2);
+    const sw = createCatalogDevice('eth-48x25g-8x100g', 'SPINE', 40, 'data', r2.id);
+    p.devices.push(sw);
+    const leaf = p.devices.find((d) => d.name === 'DATA-SW-A')!;
+    p.connections = [
+      {
+        id: 'x1',
+        a: { deviceId: leaf.id, portId: leaf.ports.at(-1)!.id, optic: null },
+        b: { deviceId: sw.id, portId: sw.ports.at(-1)!.id, optic: null },
+        cable: 'mpo12-om4',
+        category: 'eth',
+        auto: false,
+      },
+    ];
+    const over = computeModel3D(p).routes[0]!;
+    p.cableRoute = 'underfloor';
+    const m = computeModel3D(p);
+    const r = m.routes[0]!;
+    expect(r.underfloor).toBe(true);
+    expect(r.trayIds).toEqual([]);
+    expect(Math.min(...r.points.map((q) => q.y))).toBeLessThan(0);
+    expect(Math.max(...r.points.map((q) => q.y))).toBeLessThan(Math.max(...over.points.map((q) => q.y)));
+    // Down from U40 is further than up, but no detour over the top.
+    expect(r.routedMm).toBeGreaterThan(3000);
+    const issues = validateProject(p);
+    expect(issues.some((i) => /cable tray/.test(i.message))).toBe(false);
   });
 });
 

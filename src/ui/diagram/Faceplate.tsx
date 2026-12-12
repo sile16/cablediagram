@@ -202,6 +202,43 @@ function BackFace({ m, layout }: { m: CatalogModel; layout: CatalogLayout }) {
   );
 }
 
+/** Front of a generic server: a row of 2.5-inch drive bays per U, and a control panel at the right. */
+function ServerFront({ layout }: { layout: CatalogLayout }) {
+  const { width: w, height: h } = layout;
+  const rows = Math.round(h / RU_HEIGHT);
+  const panelW = 220;
+  const bayW = 118;
+  const gap = 10;
+  const x0 = EAR_WIDTH + 24;
+  const n = Math.floor((w - 2 * EAR_WIDTH - 48 - panelW + gap) / (bayW + gap));
+  const bayH = RU_HEIGHT - 50;
+  return (
+    <g>
+      <rect x={0} y={0} width={w} height={h} rx={6} fill="#23272e" />
+      <rect x={EAR_WIDTH} y={4} width={w - 2 * EAR_WIDTH} height={h - 8} rx={3} fill="#2b3038" />
+      <Ears w={w} h={h} />
+      {Array.from({ length: rows }, (_, r) =>
+        Array.from({ length: n }, (_, i) => {
+          const x = x0 + i * (bayW + gap);
+          const y = r * RU_HEIGHT + 25;
+          return (
+            <g key={`${r}-${i}`}>
+              <rect x={x} y={y} width={bayW} height={bayH} rx={4} fill="#1b1e23" stroke="#4a525e" strokeWidth={2} />
+              <rect x={x + 10} y={y + bayH - 26} width={bayW - 20} height={12} rx={4} fill="#3b414b" />
+              <circle cx={x + bayW - 14} cy={y + 14} r={4} fill="#3bd16f" />
+            </g>
+          );
+        }),
+      )}
+      <rect x={w - EAR_WIDTH - 24 - panelW} y={25} width={panelW} height={h - 50} rx={6} fill="#1b1e23" />
+      <circle cx={w - EAR_WIDTH - 24 - 40} cy={h / 2} r={16} fill="none" stroke="#3bd16f" strokeWidth={4} />
+      <text x={w - EAR_WIDTH - 24 - panelW + 20} y={h / 2 + 8} fontSize={22} fill="#8f98a6" fontFamily="Arial, sans-serif" letterSpacing={2}>
+        SERVER
+      </text>
+    </g>
+  );
+}
+
 /** A finger-duct horizontal cable manager, the same from both faces. */
 function ManagerFace({ layout }: { layout: CatalogLayout }) {
   const { width: w, height: h } = layout;
@@ -227,6 +264,7 @@ export const Faceplate = memo(function Faceplate({ modelId, showPorts }: { model
   const m = catalogModel(modelId);
   if (!m) return null;
   if (m.cableManager) return <ManagerFace layout={layoutOf(m)} />;
+  if (m.roles.includes('server') && !showPorts) return <ServerFront layout={layoutOf(m)} />;
   const layout = layoutOf(m);
   return showPorts ? <PortFace m={m} layout={layout} /> : <BackFace m={m} layout={layout} />;
 });

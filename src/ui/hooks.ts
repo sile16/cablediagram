@@ -43,6 +43,7 @@ export const ROLE_LABEL: Record<string, string> = {
   fc: 'FC switch',
   data: 'Data switch',
   patch: 'Patch panel',
+  server: 'Server',
   other: 'Other',
 };
 
@@ -52,5 +53,6 @@ export const ROLE_COLOR: Record<string, string> = {
   fc: '#c2410c',
   data: '#d90368',
   patch: '#5b6573',
+  server: '#7c3aed',
   other: '#2f6fdb',
 };

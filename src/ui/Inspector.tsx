@@ -11,6 +11,8 @@ import {
   RACK_DEPTH_RANGE,
   RACK_WIDTH_RANGE,
   typicalDepthMm,
+  SERVICE_LOOP_M,
+  slidesOut,
   detachCabinetModel,
   dropInvalidRailOverrides,
   deviceMount,
@@ -24,7 +26,7 @@ import { changeCatalogModel } from '../model/factory';
 import { naturalCompare } from '../model/ids';
 import { findFreeRu, isRangeFree } from '../model/rack';
 import { devicesInRack, footprint, rackOf, trayLengthM } from '../model/racks';
-import type { AutoCableOptions, CableTray, CategoryId, Connection, Device, DeviceRole, PortDef, Project, Rack, RackRotation } from '../model/types';
+import type { AutoCableOptions, CableRoute, CableTray, CategoryId, Connection, Device, DeviceRole, PortDef, Project, Rack, RackRotation } from '../model/types';
 import { fetchPureDevice } from '../pure/client';
 import { parsePureUrl, PureUrlError, withFace } from '../pure/url';
 import {
@@ -312,7 +314,7 @@ function DeviceInspector({ device, project }: { device: Device; project: Project
             ariaLabel="Role"
             value={device.role}
             onChange={(role) => s.commit((p) => void (p.devices.find((d) => d.id === device.id)!.role = role))}
-            options={(['array', 'mgmt', 'fc', 'data', 'patch', 'other'] as DeviceRole[]).map((r) => ({ value: r, label: ROLE_LABEL[r]! }))}
+            options={(['array', 'mgmt', 'fc', 'data', 'patch', 'server', 'other'] as DeviceRole[]).map((r) => ({ value: r, label: ROLE_LABEL[r]! }))}
           />
         </Field>
         <Field label={`Bottom U (${device.heightRu}U tall)`} htmlFor="di-ru">
@@ -388,6 +390,20 @@ function DeviceInspector({ device, project }: { device: Device; project: Project
           }
         />
       </Field>
+      {!isCableManager(device) && (
+        <Check
+          checked={slidesOut(device)}
+          onChange={(v) =>
+            s.commit((p) => {
+              const d = p.devices.find((x) => x.id === device.id)!;
+              if (v === (d.role === 'server')) delete d.serviceLoop;
+              else d.serviceLoop = v;
+            })
+          }
+        >
+          Slides out while cabled (+{SERVICE_LOOP_M} m / 3 ft per cable)
+        </Check>
+      )}
       {!isCableManager(device) && !s.readOnly && (
         <Field label="Horizontal cable manager" hint="Its cables run through the manager to the rack post.">
           <div className="btn-row">
@@ -847,7 +863,9 @@ function ConnectionInspector({ conn, project }: { conn: Connection; project: Pro
       </div>
       {est && (
         <div className="hint length-hint" data-testid="length-estimate">
-          Estimated run {est.neededM.toFixed(1)} m ({(est.routedMm / 1000).toFixed(1)} m routed + {(est.neededM - est.routedMm / 1000).toFixed(1)} m slack) →{' '}
+          Estimated run {est.neededM.toFixed(1)} m ({(est.routedMm / 1000).toFixed(1)} m routed +{' '}
+          {(est.neededM - est.routedMm / 1000 - est.serviceLoopM).toFixed(1)} m slack
+          {est.serviceLoopM > 0 ? ` + ${est.serviceLoopM.toFixed(1)} m service loop` : ''}) →{' '}
           {est.override ? `using your ${formatLength(est.lengthM)}` : `order ${formatLength(est.lengthM)}`}
           {est.tooLong && <span className="warn-text"> · too short</span>}
         </div>
@@ -1073,14 +1091,35 @@ function CabinetFields({ rack, project }: { rack: Rack; project: Project }) {
 function SlackField({ project }: { project: Project }) {
   const commit = useStore((s) => s.commit);
   return (
-    <Field label="Cable slack" hint="Added to every routed cable for service loops and dressing.">
-      <Select
-        ariaLabel="Cable slack"
-        value={project.cableSlackM ?? DEFAULT_CABLE_SLACK_M}
-        onChange={(v) => commit((p) => void (p.cableSlackM = v))}
-        options={[0, 0.3, 0.5, 1].map((n) => ({ value: n, label: `+${n} m` }))}
-      />
-    </Field>
+    <>
+      <Field label="Cable slack" hint="Added to every routed cable for dressing. Devices that slide out add their own service loop.">
+        <Select
+          ariaLabel="Cable slack"
+          value={project.cableSlackM ?? DEFAULT_CABLE_SLACK_M}
+          onChange={(v) => commit((p) => void (p.cableSlackM = v))}
+          options={[0, 0.3, 0.5, 1].map((n) => ({ value: n, label: `+${n} m` }))}
+        />
+      </Field>
+      <Field
+        label="Cables between racks"
+        hint={project.cableRoute === 'underfloor' ? 'Down the rack and across under the raised floor.' : 'Up out of the rack and along the cable trays.'}
+      >
+        <Seg<CableRoute>
+          ariaLabel="Cables between racks"
+          value={project.cableRoute ?? 'overhead'}
+          onChange={(v) =>
+            commit((p) => {
+              if (v === 'underfloor') p.cableRoute = v;
+              else delete p.cableRoute;
+            })
+          }
+          options={[
+            { value: 'overhead', label: 'Overhead trays' },
+            { value: 'underfloor', label: 'Under the floor' },
+          ]}
+        />
+      </Field>
+    </>
   );
 }
 

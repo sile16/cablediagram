@@ -56,7 +56,7 @@ export interface PortDef {
   pciCard?: string;
 }
 
-export type DeviceRole = 'array' | 'mgmt' | 'fc' | 'data' | 'patch' | 'other';
+export type DeviceRole = 'array' | 'mgmt' | 'fc' | 'data' | 'patch' | 'server' | 'other';
 
 export interface PureSource {
   /** Normalized purerackdiagram API URL with face=back, without json flags. Images for both faces derive from it. */
@@ -97,8 +97,10 @@ export interface Device {
   pure?: PureSource;
   /** Chassis depth in mm (3D model). Defaults by role, see model/physical.ts. */
   depthMm?: number;
-  /** Which rack rails the chassis is fixed to. Defaults: Pure systems front, switches / panels on the rails of their port face. */
+  /** Which rack rails the chassis is fixed to. Defaults: Pure systems and servers front, switches / panels on the rails of their port face. */
   mount?: Face;
+  /** Slides out on its rails while cabled, so each cable needs a service loop (default: servers only). */
+  serviceLoop?: boolean;
 }
 
 export interface Endpoint {
@@ -157,6 +159,8 @@ export interface Project {
   trays: CableTray[];
   /** Extra length added to every routed cable for service loops / dressing, in metres. Default 0.5. */
   cableSlackM?: number;
+  /** How cables between racks run: up to the overhead trays (default) or down under the raised floor. */
+  cableRoute?: CableRoute;
   devices: Device[];
   connections: Connection[];
   view: ViewSettings;
@@ -164,6 +168,8 @@ export interface Project {
   autoOptions: AutoCableOptions;
   updatedAt: string;
 }
+
+export type CableRoute = 'overhead' | 'underfloor';
 
 export const DEFAULT_RACK_ID = 'rack_1';
 

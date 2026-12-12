@@ -26,7 +26,7 @@ export function findFreeRu(devices: Device[], heightRu: number, rackHeight: numb
   return undefined;
 }
 
-const ROLE_ORDER: DeviceRole[] = ['mgmt', 'data', 'fc', 'patch', 'other', 'array'];
+const ROLE_ORDER: DeviceRole[] = ['mgmt', 'data', 'fc', 'patch', 'other', 'server', 'array'];
 
 /** Devices kept directly above / below another device when arranging (horizontal cable managers). */
 export type Attachments = ReadonlyMap<string, { above?: Device; below?: Device }>;

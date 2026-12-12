@@ -26,7 +26,7 @@ export function DevicesPanel() {
       {!readOnly && (
         <div className="btn-row" style={{ marginBottom: 12 }}>
           <button type="button" className="btn small" onClick={() => setAdding('switch')}>
-            <Icon name="plus" size={14} /> Switch / panel
+            <Icon name="plus" size={14} /> Switch / server
           </button>
           <button type="button" className="btn small" onClick={() => setAdding('pure')}>
             <Icon name="plus" size={14} /> Pure system
@@ -198,14 +198,16 @@ function AddSwitchDialog({ onClose }: { onClose: () => void }) {
       'success',
       m.cableManager
         ? `Added ${dev.name} at U${ru}. Put it directly above or below a switch to run that switch’s cables through it.`
-        : `Added ${dev.name} at U${ru}. Run auto-cabling from the project panel to cable it.`,
+        : m.roles.includes('server')
+          ? `Added ${dev.name} at U${ru}. Cable it with the Connect tool. Its cables include a 0.9 m service loop so it can slide out.`
+          : `Added ${dev.name} at U${ru}. Run auto-cabling from the project panel to cable it.`,
     );
     onClose();
   };
 
   return (
     <Modal
-      title="Add switch, panel or cable manager"
+      title="Add switch, panel, server or cable manager"
       onClose={onClose}
       actions={
         <>
@@ -228,6 +230,7 @@ function AddSwitchDialog({ onClose }: { onClose: () => void }) {
             { value: 'fc', label: 'FC' },
             { value: 'data', label: 'Data' },
             { value: 'patch', label: 'Panel' },
+            { value: 'server', label: 'Server' },
             { value: 'other', label: 'Cable mgr' },
           ]}
         />

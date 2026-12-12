@@ -1,5 +1,5 @@
 /**
- * Catalog of generic (vendor-neutral) switches, patch panels and horizontal cable managers.
+ * Catalog of generic (vendor-neutral) switches, patch panels, servers and horizontal cable managers.
  *
  * Faceplates are generated procedurally: each model is a list of port sections,
  * laid out left-to-right at real-world proportions (~5.6 world units per mm,
@@ -67,6 +67,8 @@ export interface CatalogModel {
   cableManager?: boolean;
   /** Typical depth in mm, where it differs from the role default (model/physical.ts). */
   depthMm?: number;
+  /** Rails the chassis is fixed to, where it isn't those of its port face (servers: front). */
+  mount?: Face;
 }
 
 const eth = (n: number) => `Eth1/${n}`;
@@ -94,6 +96,14 @@ function sw(spec: SwitchSpec): CatalogModel {
 
 function panel(spec: Omit<SwitchSpec, 'roles' | 'namePrefix'>): CatalogModel {
   return sw({ ...spec, roles: ['patch'], namePrefix: 'PP', psus: 0, fans: 0, oobMgmt: false });
+}
+
+const nic = (slot: number) => (n: number) => `NIC${slot}-${n}`;
+const lom = (n: number) => `LOM${n}`;
+
+/** A generic rack server: drive bays at the front, NICs and the BMC (mgmt0) at the rear. Mounted on the front rails. */
+function server(spec: Omit<SwitchSpec, 'roles' | 'namePrefix'>): CatalogModel {
+  return sw({ ...spec, roles: ['server'], namePrefix: 'SRV', psus: 2, fans: 0, oobMgmt: true, mount: 'front' } as SwitchSpec);
 }
 
 /** A horizontal cable manager: mounts on the rails of the face it serves, next to the switches it dresses. */
@@ -706,6 +716,54 @@ export const CATALOG: CatalogModel[] = [
     variant: '96 ports (2U)',
     heightRu: 2,
     sections: [{ name: pp, count: 96, cage: 'rj45', protocol: 'passive', speeds: [], rows: 4, block: 6 }],
+  }),
+
+  // ---- Servers (generic). Ports are on the rear; cable lengths include a service loop so they can slide out.
+  server({
+    id: 'srv-1u-2x25g',
+    label: 'Server 1U, 2× 25G SFP28 + 2× 1G RJ45',
+    family: 'Server 1U',
+    variant: '2× 25G SFP28',
+    heightRu: 1,
+    sections: [
+      { name: nic(1), count: 2, cage: 'sfp', protocol: 'eth', speeds: ['10g', '25g'], rows: 1, label: 'NIC 1' },
+      { name: lom, count: 2, cage: 'rj45', protocol: 'eth', speeds: ['100m', '1g'], rows: 1, label: 'LOM' },
+    ],
+  }),
+  server({
+    id: 'srv-1u-2x100g',
+    label: 'Server 1U, 2× 100G QSFP28 + 2× 1G RJ45',
+    family: 'Server 1U',
+    variant: '2× 100G QSFP28',
+    heightRu: 1,
+    sections: [
+      { name: nic(1), count: 2, cage: 'qsfp', protocol: 'eth', speeds: ['40g', '100g'], rows: 1, label: 'NIC 1' },
+      { name: lom, count: 2, cage: 'rj45', protocol: 'eth', speeds: ['100m', '1g'], rows: 1, label: 'LOM' },
+    ],
+  }),
+  server({
+    id: 'srv-2u-4x25g',
+    label: 'Server 2U, 4× 25G SFP28 + 2× 1G RJ45',
+    family: 'Server 2U',
+    variant: '4× 25G SFP28',
+    heightRu: 2,
+    sections: [
+      { name: nic(1), count: 2, cage: 'sfp', protocol: 'eth', speeds: ['10g', '25g'], rows: 1, label: 'NIC 1' },
+      { name: nic(2), count: 2, cage: 'sfp', protocol: 'eth', speeds: ['10g', '25g'], rows: 1, label: 'NIC 2' },
+      { name: lom, count: 2, cage: 'rj45', protocol: 'eth', speeds: ['100m', '1g'], rows: 1, label: 'LOM' },
+    ],
+  }),
+  server({
+    id: 'srv-2u-2x25g-2x100g',
+    label: 'Server 2U, 2× 25G SFP28 + 2× 100G QSFP28 + 2× 1G RJ45',
+    family: 'Server 2U',
+    variant: '2× 25G + 2× 100G',
+    heightRu: 2,
+    sections: [
+      { name: nic(1), count: 2, cage: 'sfp', protocol: 'eth', speeds: ['10g', '25g'], rows: 1, label: 'NIC 1' },
+      { name: nic(2), count: 2, cage: 'qsfp', protocol: 'eth', speeds: ['40g', '100g'], rows: 1, label: 'NIC 2' },
+      { name: lom, count: 2, cage: 'rj45', protocol: 'eth', speeds: ['100m', '1g'], rows: 1, label: 'LOM' },
+    ],
   }),
 
   // ---- Horizontal cable managers (generic)
