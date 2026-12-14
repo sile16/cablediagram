@@ -616,7 +616,7 @@ export const CATALOG: CatalogModel[] = [
   panel({
     id: 'pp-12lc',
     label: 'Fiber patch panel 12× LC duplex (1U)',
-    family: 'Fiber LC duplex panel',
+    family: 'Fiber LC duplex patch panel',
     variant: '12 ports (1U)',
     heightRu: 1,
     sections: [{ name: pp, count: 12, cage: 'lc', protocol: 'passive', speeds: [], rows: 1, block: 6 }],
@@ -624,7 +624,7 @@ export const CATALOG: CatalogModel[] = [
   panel({
     id: 'pp-24lc',
     label: 'Fiber patch panel 24× LC duplex (1U)',
-    family: 'Fiber LC duplex panel',
+    family: 'Fiber LC duplex patch panel',
     variant: '24 ports (1U)',
     heightRu: 1,
     sections: [{ name: pp, count: 24, cage: 'lc', protocol: 'passive', speeds: [], rows: 1, block: 6 }],
@@ -632,7 +632,7 @@ export const CATALOG: CatalogModel[] = [
   panel({
     id: 'pp-48lc',
     label: 'Fiber patch panel 48× LC duplex (1U)',
-    family: 'Fiber LC duplex panel',
+    family: 'Fiber LC duplex patch panel',
     variant: '48 ports (1U)',
     heightRu: 1,
     sections: [{ name: pp, count: 48, cage: 'lc', protocol: 'passive', speeds: [], rows: 2, block: 6 }],
@@ -640,7 +640,7 @@ export const CATALOG: CatalogModel[] = [
   panel({
     id: 'pp-72lc',
     label: 'Fiber patch panel 72× LC duplex (1U high density)',
-    family: 'Fiber LC duplex panel',
+    family: 'Fiber LC duplex patch panel',
     variant: '72 ports (1U high density)',
     heightRu: 1,
     sections: [{ name: pp, count: 72, cage: 'lc', protocol: 'passive', speeds: [], rows: 3, block: 6 }],
@@ -648,7 +648,7 @@ export const CATALOG: CatalogModel[] = [
   panel({
     id: 'pp-96lc',
     label: 'Fiber patch panel 96× LC duplex (2U)',
-    family: 'Fiber LC duplex panel',
+    family: 'Fiber LC duplex patch panel',
     variant: '96 ports (2U)',
     heightRu: 2,
     sections: [{ name: pp, count: 96, cage: 'lc', protocol: 'passive', speeds: [], rows: 4, block: 6 }],
@@ -656,7 +656,7 @@ export const CATALOG: CatalogModel[] = [
   panel({
     id: 'pp-144lc',
     label: 'Fiber patch panel 144× LC duplex (2U high density)',
-    family: 'Fiber LC duplex panel',
+    family: 'Fiber LC duplex patch panel',
     variant: '144 ports (2U high density)',
     heightRu: 2,
     sections: [{ name: pp, count: 144, cage: 'lc', protocol: 'passive', speeds: [], rows: 6, block: 6 }],
@@ -664,7 +664,7 @@ export const CATALOG: CatalogModel[] = [
   panel({
     id: 'pp-6mpo',
     label: 'Fiber patch panel 6× MPO (1U)',
-    family: 'Fiber MPO panel',
+    family: 'Fiber MPO patch panel',
     variant: '6 ports (1U)',
     heightRu: 1,
     sections: [{ name: pp, count: 6, cage: 'mpo', protocol: 'passive', speeds: [], rows: 1, block: 6 }],
@@ -672,7 +672,7 @@ export const CATALOG: CatalogModel[] = [
   panel({
     id: 'pp-12mpo',
     label: 'Fiber patch panel 12× MPO-12 (1U)',
-    family: 'Fiber MPO panel',
+    family: 'Fiber MPO patch panel',
     variant: '12 ports (1U)',
     heightRu: 1,
     sections: [{ name: pp, count: 12, cage: 'mpo', protocol: 'passive', speeds: [], rows: 1, block: 6 }],
@@ -680,7 +680,7 @@ export const CATALOG: CatalogModel[] = [
   panel({
     id: 'pp-24mpo',
     label: 'Fiber patch panel 24× MPO (1U)',
-    family: 'Fiber MPO panel',
+    family: 'Fiber MPO patch panel',
     variant: '24 ports (1U)',
     heightRu: 1,
     sections: [{ name: pp, count: 24, cage: 'mpo', protocol: 'passive', speeds: [], rows: 2, block: 6 }],
@@ -688,7 +688,7 @@ export const CATALOG: CatalogModel[] = [
   panel({
     id: 'pp-48mpo',
     label: 'Fiber patch panel 48× MPO (2U)',
-    family: 'Fiber MPO panel',
+    family: 'Fiber MPO patch panel',
     variant: '48 ports (2U)',
     heightRu: 2,
     sections: [{ name: pp, count: 48, cage: 'mpo', protocol: 'passive', speeds: [], rows: 4, block: 6 }],
@@ -696,7 +696,7 @@ export const CATALOG: CatalogModel[] = [
   panel({
     id: 'pp-24rj45',
     label: 'Copper patch panel 24× RJ45 (1U)',
-    family: 'Copper RJ45 panel',
+    family: 'Copper RJ45 patch panel',
     variant: '24 ports (1U)',
     heightRu: 1,
     sections: [{ name: pp, count: 24, cage: 'rj45', protocol: 'passive', speeds: [], rows: 1, block: 6 }],
@@ -704,7 +704,7 @@ export const CATALOG: CatalogModel[] = [
   panel({
     id: 'pp-48rj45',
     label: 'Copper patch panel 48× RJ45 (1U)',
-    family: 'Copper RJ45 panel',
+    family: 'Copper RJ45 patch panel',
     variant: '48 ports (1U)',
     heightRu: 1,
     sections: [{ name: pp, count: 48, cage: 'rj45', protocol: 'passive', speeds: [], rows: 2, block: 6 }],
@@ -712,7 +712,7 @@ export const CATALOG: CatalogModel[] = [
   panel({
     id: 'pp-96rj45',
     label: 'Copper patch panel 96× RJ45 (2U)',
-    family: 'Copper RJ45 panel',
+    family: 'Copper RJ45 patch panel',
     variant: '96 ports (2U)',
     heightRu: 2,
     sections: [{ name: pp, count: 96, cage: 'rj45', protocol: 'passive', speeds: [], rows: 4, block: 6 }],

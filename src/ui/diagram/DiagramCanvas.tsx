@@ -13,7 +13,8 @@ import type { RackScene, Scene } from '../../layout/router';
 import { RACK_WIDTH, RU_HEIGHT, type Connection, type Device, type PortDef } from '../../model/types';
 import { connectionsAt, createConnection, moveEndpoint, moveTargetState, type PortState } from '../../state/operations';
 import { store, useStore } from '../../state/store';
-import { Icon } from '../common';
+import { fromCanvasControls } from '../canvasControls';
+import { ZoomControls } from '../ZoomControls';
 import { useIssueIndex, useScene } from '../hooks';
 import { DeviceView } from './DeviceLayer';
 import { RackFrame } from './RackFrame';
@@ -222,6 +223,7 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
   // ---------- pointer handling
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0 && e.button !== 1) return;
+    if (fromCanvasControls(e)) return;
     const t = targetInfo(e.target as Element);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setTip(null);
@@ -533,7 +535,7 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
       onPointerUp={onPointerUp}
       onPointerLeave={onPointerLeave}
       onDoubleClick={(e) => {
-        if (!targetInfo(e.target as Element).device) zoomAt(e.clientX, e.clientY, 1.6);
+        if (!fromCanvasControls(e) && !targetInfo(e.target as Element).device) zoomAt(e.clientX, e.clientY, 1.6);
       }}
       data-testid="diagram"
     >
@@ -741,17 +743,7 @@ export function DiagramCanvas({ svgRef }: { svgRef: React.RefObject<SVGSVGElemen
         </g>
       </svg>
 
-      <div className="zoom-controls no-print">
-        <button type="button" title="Zoom in (+)" aria-label="Zoom in" onClick={() => zoomCenter(1.25)}>
-          <Icon name="plus" />
-        </button>
-        <button type="button" title="Zoom out (-)" aria-label="Zoom out" onClick={() => zoomCenter(0.8)}>
-          <Icon name="minus" />
-        </button>
-        <button type="button" title="Fit to screen (F)" aria-label="Fit to screen" onClick={fit}>
-          <Icon name="fit" />
-        </button>
-      </div>
+      <ZoomControls onZoom={zoomCenter} onFit={fit} />
       <div className="canvas-hint">
         {readOnly
           ? 'Drag to pan · Ctrl/⌘ + scroll to zoom · hover or click a cable to highlight it'

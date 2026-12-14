@@ -14,6 +14,8 @@ import type { CableTray, FloorPoint, Project, Rack, RackRotation } from '../../m
 import { addRack, addTray } from '../../state/operations';
 import { store, useStore } from '../../state/store';
 import { Icon } from '../common';
+import { fromCanvasControls } from '../canvasControls';
+import { ZoomControls } from '../ZoomControls';
 
 interface ViewXf {
   x: number;
@@ -273,6 +275,7 @@ export function FloorPlan() {
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0 && e.button !== 1) return;
+    if (fromCanvasControls(e)) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     const w = toWorld(e.clientX, e.clientY);
     const pan = (onClick?: () => void) => setDrag({ kind: 'pan', sx: e.clientX, sy: e.clientY, orig: xf, moved: false, onClick });
@@ -357,6 +360,7 @@ export function FloorPlan() {
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
+    if (fromCanvasControls(e)) return;
     if (tool === 'tray') {
       // The two clicks of the double-click already added the last point (twice).
       finishTray(draft);
@@ -633,17 +637,7 @@ export function FloorPlan() {
         </svg>
 
         <ScaleBar k={xf.k} />
-        <div className="zoom-controls no-print">
-          <button type="button" title="Zoom in" aria-label="Zoom in" onClick={() => zoomCentre(1.25)}>
-            <Icon name="plus" />
-          </button>
-          <button type="button" title="Zoom out" aria-label="Zoom out" onClick={() => zoomCentre(0.8)}>
-            <Icon name="minus" />
-          </button>
-          <button type="button" title="Fit to screen (F)" aria-label="Fit to screen" onClick={fit}>
-            <Icon name="fit" />
-          </button>
-        </div>
+        <ZoomControls onZoom={zoomCentre} onFit={fit} />
       </div>
 
       <div className="floor-toolbar" role="toolbar" aria-label="Floor plan">

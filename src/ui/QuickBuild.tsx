@@ -333,7 +333,7 @@ export function QuickBuild() {
           </Check>
         )}
         <Check checked={f.cableManagers} onChange={(v) => set('cableManagers', v)}>
-          Horizontal cable manager below each switch and panel
+          Horizontal cable manager below each switch and patch panel
         </Check>
         <div className="row">
           <Field label="Project name" htmlFor="qb-name">

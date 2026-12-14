@@ -298,7 +298,7 @@ export default function Rack3DView() {
           ))}
         </div>
         <label className="check inline">
-          <input type="checkbox" checked={showPanels} onChange={(e) => setShowPanels(e.target.checked)} /> Panels
+          <input type="checkbox" checked={showPanels} onChange={(e) => setShowPanels(e.target.checked)} /> Cabinet panels
         </label>
         <label className="check inline">
           <input type="checkbox" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} /> Labels

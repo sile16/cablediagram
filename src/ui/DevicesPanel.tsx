@@ -229,7 +229,7 @@ function AddSwitchDialog({ onClose }: { onClose: () => void }) {
             { value: 'mgmt', label: 'Mgmt' },
             { value: 'fc', label: 'FC' },
             { value: 'data', label: 'Data' },
-            { value: 'patch', label: 'Panel' },
+            { value: 'patch', label: 'Patch panel' },
             { value: 'server', label: 'Server' },
             { value: 'other', label: 'Cable mgr' },
           ]}

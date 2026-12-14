@@ -48,7 +48,7 @@ export interface PortMapRow {
 }
 
 export function portTypeLabel(p: PortDef): string {
-  const cage = { rj45: 'RJ45', sfp: 'SFP', qsfp: 'QSFP', qsfpdd: 'QSFP-DD', osfp: 'OSFP', lc: 'LC panel', mpo: 'MPO panel', sas: 'SAS' }[p.cage];
+  const cage = { rj45: 'RJ45', sfp: 'SFP', qsfp: 'QSFP', qsfpdd: 'QSFP-DD', osfp: 'OSFP', lc: 'LC patch panel', mpo: 'MPO patch panel', sas: 'SAS' }[p.cage];
   const proto = p.protocol === 'fc' ? 'FC ' : '';
   const speeds = p.speeds.length ? ` ${p.speeds.map((s) => s.toUpperCase()).join('/')}` : '';
   return `${proto}${cage}${speeds}`;

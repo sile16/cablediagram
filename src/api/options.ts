@@ -132,7 +132,7 @@ export const BUILD_OPTIONS: OptionSpec[] = [
     name: 'cableManagers',
     values: 'true, false',
     default: 'false',
-    description: 'A 1U horizontal cable manager below each switch and panel.',
+    description: 'A 1U horizontal cable manager below each switch and patch panel.',
     apply: (v, f) => void (f.cableManagers = bool('cableManagers', v)),
   },
   {

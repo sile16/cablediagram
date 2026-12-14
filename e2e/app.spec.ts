@@ -95,6 +95,27 @@ test('hovering a cable dims the others', async ({ page }) => {
   await expect(page.locator(`[data-conn-id]:not([data-conn-id="${id}"])`).first()).toHaveAttribute('opacity', '0.16');
 });
 
+test('the zoom buttons zoom and fit the rack diagram and the floor plan, and say what they do', async ({ page }) => {
+  await buildRack(page);
+  const scale = async (g: ReturnType<Page['locator']>) => Number(/scale\(([\d.]+)\)/.exec((await g.getAttribute('transform')) ?? '')![1]);
+  for (const [tab, viewport] of [
+    [null, page.locator('[data-viewport]')],
+    ['main-tab-floor', page.getByTestId('floorplan').locator('svg > g').first()],
+  ] as const) {
+    if (tab) await page.getByTestId(tab).click();
+    const fitted = await scale(viewport);
+    const zoomIn = page.getByRole('button', { name: 'Zoom in' });
+    await expect(zoomIn).toHaveAttribute('data-tip', 'Zoom in (+)');
+    await zoomIn.click();
+    await expect.poll(() => scale(viewport)).toBeCloseTo(fitted * 1.25, 3);
+    await page.getByRole('button', { name: 'Zoom out' }).click();
+    await page.getByRole('button', { name: 'Zoom out' }).click();
+    await expect.poll(() => scale(viewport)).toBeCloseTo(fitted * 0.8, 3);
+    await page.getByRole('button', { name: 'Fit to screen' }).click();
+    await expect.poll(() => scale(viewport)).toBeCloseTo(fitted, 3);
+  }
+});
+
 test('hiding a cable type removes it from the diagram', async ({ page }) => {
   await buildRack(page);
   const before = await cableCount(page);
@@ -171,7 +192,7 @@ test('device names flow into the port map CSV', async ({ page }) => {
 
 test('horizontal cable managers: one under each switch from Quick build, and one added above the array', async ({ page }) => {
   await setStorage(page, FA_FC);
-  await page.getByText('Horizontal cable manager below each switch and panel').click();
+  await page.getByText('Horizontal cable manager below each switch and patch panel').click();
   await buildRack(page);
   await page.getByTestId('left-tab-devices').click();
   await expect(page.getByRole('option', { name: /HCM-MGMT-SW-A/ })).toBeVisible();

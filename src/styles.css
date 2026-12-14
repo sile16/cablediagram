@@ -810,10 +810,10 @@ textarea.input {
   border: 1px solid var(--border);
   border-radius: 8px;
   box-shadow: var(--shadow);
-  overflow: hidden;
 }
 
 .zoom-controls button {
+  position: relative;
   width: 34px;
   height: 32px;
   border: 0;
@@ -828,8 +828,40 @@ textarea.input {
   border-bottom: 0;
 }
 
+.zoom-controls button:first-child {
+  border-radius: 8px 8px 0 0;
+}
+
+.zoom-controls button:last-child {
+  border-radius: 0 0 8px 8px;
+}
+
 .zoom-controls button:hover {
   background: var(--panel-2);
+}
+
+/* What each button does, shown at once on hover or keyboard focus, to the left of the controls. */
+.zoom-controls button[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  background: #1f2430;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  padding: 6px 8px;
+  border-radius: 5px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.zoom-controls button[data-tip]:hover::after,
+.zoom-controls button[data-tip]:focus-visible::after {
+  opacity: 1;
 }
 
 .canvas-hint {
