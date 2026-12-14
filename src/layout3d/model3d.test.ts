@@ -51,18 +51,19 @@ describe('computeModel3D', () => {
     expect(m.ports.get(key3d(sw.id, first.id))!.pos.x).toBeGreaterThan(p.racks[0]!.x);
   });
 
-  it('puts XFM ports on the XFMs’ shallower rear panel, chassis ports on the chassis’', () => {
+  it('mounts the shallower XFMs flush with the FlashBlade chassis at the rear, the gap at the front', () => {
     const p = standardProject('fb-s200r2-xfm', { dataModel: 'eth-32x100g' });
     const fb = p.devices.find((d) => d.kind === 'pure')!;
     const m = computeModel3D(p);
     const box = m.boxes.get(fb.id)!;
-    expect(box.sections).toHaveLength(2);
-    expect(box.z1 - box.z0).toBe(813);
-    const zOf = (id: string) => m.ports.get(key3d(fb.id, id))!.pos;
-    const xfm = zOf('xfm0.eth20');
-    const fiom = zOf('fm0.eth1');
-    // Rear panels 658 mm and 813 mm behind the front rail (the rack isn't rotated, so world z grows with depth).
-    expect(Math.abs(Math.abs(fiom.z - xfm.z) - (813 - 658))).toBeLessThan(1e-6);
+    const [xfm, chassis] = box.sections!;
+    expect(chassis!.z1 - chassis!.z0).toBe(813);
+    expect(xfm!.z1 - xfm!.z0).toBe(658);
+    expect(xfm!.z1).toBe(chassis!.z1);
+    expect(xfm!.z0 - chassis!.z0).toBe(813 - 658);
+    // So XFM and FIOM ports share the rear plane.
+    const pos = (id: string) => m.ports.get(key3d(fb.id, id))!.pos;
+    expect(pos('xfm0.eth20').z).toBeCloseTo(pos('fm0.eth1').z, 6);
   });
 
   it('places devices at their rack units on the right rails', () => {

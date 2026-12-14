@@ -167,7 +167,14 @@ export function deviceBox(d: Device, dims: RackDims): Box3D {
   const deepest = zRange(Math.max(...parts.map((p) => p.depthMm)));
   const box: Box3D = { deviceId: d.id, rackId: d.rackId, x0: 0, x1: RACK_19_MM, y0, y1, ...deepest };
   if (parts.length > 1) {
-    box.sections = parts.map((p) => ({ y1: y1 - p.topRu * MM_PER_U, y0: y1 - (p.topRu + p.heightRu) * MM_PER_U, ...zRange(p.depthMm) }));
+    // Shallower sections sit flush with the deepest one on the ports face (XFMs line up with the FlashBlade chassis's
+    // rear panel, leaving the gap at the other face), so the ports of every section share one plane.
+    const portsZ = d.portsFace === 'rear' ? deepest.z1 : deepest.z0;
+    box.sections = parts.map((p) => ({
+      y1: y1 - p.topRu * MM_PER_U,
+      y0: y1 - (p.topRu + p.heightRu) * MM_PER_U,
+      ...(d.portsFace === 'rear' ? { z0: portsZ - p.depthMm, z1: portsZ } : { z0: portsZ, z1: portsZ + p.depthMm }),
+    }));
   }
   return box;
 }
