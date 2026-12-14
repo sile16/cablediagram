@@ -22,6 +22,8 @@ import { loadQuickBuildPrefs, networkOnly, saveQuickBuildPrefs } from './state/q
 type LeftTab = 'build' | 'devices' | 'layers';
 
 // three.js is only downloaded when the 3D tab is opened.
+import { setFavicon } from './ui/favicon';
+
 const Rack3DView = lazy(() => import('./ui/three/Rack3DView'));
 
 export default function App() {
@@ -54,6 +56,7 @@ export default function App() {
   }, [leftOpen, rightOpen, hasDevices]);
 
   useKeyboardShortcuts();
+  useEffect(() => setFavicon(mainView), [mainView]);
 
   const errors = issues.filter((i) => i.severity === 'error').length;
   const tabs: { id: MainView; label: string; badge?: React.ReactNode }[] = [
