@@ -15,6 +15,7 @@ import { openAsNewProject } from '../state/projects';
 import { store } from '../state/store';
 
 export interface CableDiagramApi {
+  /** link: a purerackdiagram link, or 'none' for just the network equipment. */
   build(link: string, options?: Record<string, unknown>): Promise<Report>;
   report(): Report;
   project(): Project;
@@ -56,7 +57,8 @@ export const cableDiagramApi: CableDiagramApi = {
     const s = store.getState();
     s.setBusy('Building…');
     try {
-      const source = incomingSource({ url: link });
+      const none = !link || link.trim().toLowerCase() === 'none';
+      const source = none ? 'none' : incomingSource({ url: link });
       const built = await buildProject(source, optionEntries(options), fetchPureDevice);
       openNew(built.project);
       return projectReport(store.getState().project, built.notes);

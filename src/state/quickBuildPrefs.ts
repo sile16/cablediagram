@@ -14,6 +14,8 @@ export const PREFS_KEY = 'cablediagram:quickbuild:v2';
 export interface QuickBuildForm {
   projectName: string;
   rackHeight: number;
+  /** Storage from purerackdiagram, or none: just the network equipment (top-of-rack switches, panels). */
+  storage: 'prd' | 'none';
   /** purerackdiagram link for the storage system. */
   url: string;
   arrayCount: number;
@@ -33,6 +35,7 @@ export interface QuickBuildForm {
 export const DEFAULT_FORM: QuickBuildForm = {
   projectName: 'New rack',
   rackHeight: 42,
+  storage: 'prd',
   url: '',
   arrayCount: 1,
   mgmtCount: 2,
@@ -46,6 +49,16 @@ export const DEFAULT_FORM: QuickBuildForm = {
   cableManagers: false,
   auto: { ...DEFAULT_AUTO_OPTIONS },
 };
+
+/**
+ * Network only (no storage): what changes from the usual defaults. No FC hosts means no SAN, and the
+ * management switches have only the other switches to serve, so their management ports are cabled.
+ */
+export function networkOnly(f: QuickBuildForm): QuickBuildForm {
+  return { ...f, storage: 'none', sanKind: 'none', auto: { ...f.auto, switchMgmt: true, dataSwitchMgmt: true } };
+}
+
+export const NETWORK_ONLY_FORM: QuickBuildForm = networkOnly(DEFAULT_FORM);
 
 export function loadQuickBuildPrefs(): QuickBuildForm {
   try {
@@ -86,6 +99,8 @@ export function withNetworkFor(f: QuickBuildForm, url: string): QuickBuildForm {
   const kind = storageKind(url);
   const next = { ...f, url };
   if (!kind) return next;
+  // A link means storage from purerackdiagram.
+  next.storage = 'prd';
   const prev = storageKind(f.url);
   if (prev && prev.family === kind.family && prev.protocol === kind.protocol) return next;
   if (kind.family === 'fb') return { ...next, sanKind: 'none', dataModel: 'eth-32x100g' };
@@ -98,11 +113,12 @@ export function withNetworkFor(f: QuickBuildForm, url: string): QuickBuildForm {
 }
 
 export function formToConfig(f: QuickBuildForm): QuickBuildConfig {
-  const fb = storageKind(f.url)?.family === 'fb';
+  const none = f.storage === 'none';
+  const fb = !none && storageKind(f.url)?.family === 'fb';
   return {
     projectName: f.projectName,
     rackHeight: f.rackHeight,
-    storage: { source: 'url', url: f.url },
+    storage: none ? { source: 'none' } : { source: 'url', url: f.url },
     arrayCount: f.arrayCount,
     mgmt: { count: f.mgmtCount, model: f.mgmtModel },
     san: { kind: fb ? 'none' : f.sanKind, count: f.sanCount, model: f.sanKind === 'patch' ? f.patchModel : f.fcModel },

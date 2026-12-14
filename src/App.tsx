@@ -17,7 +17,7 @@ import { BomView, IssuesView, PortMapView } from './ui/TableViews';
 import { TopBar } from './ui/TopBar';
 import { IncomingDialog } from './ui/IncomingDialog';
 import { PRD_UI } from './pure/url';
-import { loadQuickBuildPrefs } from './state/quickBuildPrefs';
+import { loadQuickBuildPrefs, networkOnly, saveQuickBuildPrefs } from './state/quickBuildPrefs';
 
 type LeftTab = 'build' | 'devices' | 'layers';
 
@@ -166,7 +166,8 @@ export default function App() {
                     <h2>Build a rack in a few clicks</h2>
                     <p>
                       Design the FlashArray or FlashBlade in purerackdiagram and click <strong>Cable this rack</strong>: it opens here, placed and cabled to
-                      your switches. Or paste a purerackdiagram link into <strong>Quick build</strong> on the left.
+                      your switches. Or paste a purerackdiagram link into <strong>Quick build</strong> on the left, or start with just the top-of-rack network
+                      and add the rest later.
                     </p>
                     <div className="btn-row" style={{ justifyContent: 'center' }}>
                       <a className="btn primary" href={PRD_UI} target="_blank" rel="noreferrer" data-testid="empty-prd">
@@ -178,7 +179,10 @@ export default function App() {
                         onClick={() => {
                           setLeftOpen(true);
                           setLeftTab('build');
-                          if (loadQuickBuildPrefs().url.trim()) {
+                          const prefs = loadQuickBuildPrefs();
+                          if (prefs.url.trim()) {
+                            // Build from the link, even if the form was last set to network only.
+                            if (prefs.storage !== 'prd') saveQuickBuildPrefs({ ...prefs, storage: 'prd' }, true);
                             // Let the panel mount before asking it to build.
                             setTimeout(() => window.dispatchEvent(new Event(QUICK_BUILD_EVENT)), 0);
                           } else {
@@ -188,6 +192,18 @@ export default function App() {
                         data-testid="empty-build"
                       >
                         {loadQuickBuildPrefs().url.trim() ? 'Build with the last link' : 'Paste a link'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                          saveQuickBuildPrefs(networkOnly(loadQuickBuildPrefs()), true);
+                          setLeftOpen(true);
+                          setLeftTab('build');
+                        }}
+                        data-testid="empty-network-only"
+                      >
+                        Network only
                       </button>
                     </div>
                   </div>

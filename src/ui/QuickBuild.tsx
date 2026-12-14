@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import type { AutoCableOptions } from '../model/types';
 import { familyOf, parsePureUrl, PRD_UI, PureUrlError } from '../pure/url';
 import { quickBuild } from '../state/quickBuild';
-import { formToConfig, loadQuickBuildPrefs, QUICK_BUILD_PREFS_EVENT, saveQuickBuildPrefs, withNetworkFor, type QuickBuildForm } from '../state/quickBuildPrefs';
+import {
+  formToConfig,
+  loadQuickBuildPrefs,
+  networkOnly,
+  QUICK_BUILD_PREFS_EVENT,
+  saveQuickBuildPrefs,
+  withNetworkFor,
+  type QuickBuildForm,
+} from '../state/quickBuildPrefs';
 import { store, useStore } from '../state/store';
 import { ModelPicker } from './ModelPicker';
 import { Check, Field, Modal, Select, Seg, type Option } from './common';
@@ -30,8 +38,9 @@ export function QuickBuild() {
   const set = <K extends keyof QuickBuildForm>(k: K, v: QuickBuildForm[K]) => setF((x) => ({ ...x, [k]: v }));
   const setAuto = <K extends keyof AutoCableOptions>(k: K, v: AutoCableOptions[K]) => setF((x) => ({ ...x, auto: { ...x.auto, [k]: v } }));
 
+  const noStorage = f.storage === 'none';
   const modelMatch = /[?&]model=([^&#\s]+)/i.exec(f.url);
-  const isFa = !modelMatch || familyOf(modelMatch[1]!) === 'fa';
+  const isFa = noStorage || !modelMatch || familyOf(modelMatch[1]!) === 'fa';
   const fcRelevant = isFa;
 
   const urlError = (() => {
@@ -47,14 +56,14 @@ export function QuickBuild() {
   const build = async () => {
     setConfirm(false);
     setError(null);
-    if (!f.url.trim() || urlError) {
+    if (!noStorage && (!f.url.trim() || urlError)) {
       setError(urlError ?? 'Paste a purerackdiagram link first, or use its "Cable this rack" button.');
       return;
     }
     saveQuickBuildPrefs(f);
     const cfg = formToConfig(f);
     const s = store.getState();
-    s.setBusy('Loading from purerackdiagram and cabling the rack…');
+    s.setBusy(noStorage ? 'Building the rack…' : 'Loading from purerackdiagram and cabling the rack…');
     try {
       const r = await quickBuild(cfg);
       s.replaceProject(r.project);
@@ -92,51 +101,71 @@ export function QuickBuild() {
   return (
     <div className="panel-body" data-testid="quick-build">
       <p className="muted small" style={{ marginTop: 0, lineHeight: 1.45 }}>
-        Bring in the storage from purerackdiagram and pick the network. Every port is placed and cabled automatically. You can then move ports, rename devices
-        and export the port map.
+        Bring in the storage from purerackdiagram, or start with just the network, and pick the switches. Every port is placed and cabled automatically. You can
+        then add devices, move ports, rename devices and export the port map.
       </p>
 
       <div className="section">
         <h3>
           <span className="num">1</span> Storage
         </h3>
-        <Field
-          label="purerackdiagram link"
-          htmlFor="qb-url"
-          hint={
-            <>
-              Design the FlashArray or FlashBlade in{' '}
-              <a href={PRD_UI} target="_blank" rel="noreferrer">
-                purerackdiagram
-              </a>{' '}
-              and click <strong>Cable this rack</strong>, or paste the image URL shown under its diagram here.
-            </>
-          }
-        >
-          <textarea
-            id="qb-url"
-            className={`input mono${urlError ? ' invalid' : ''}`}
-            rows={3}
-            value={f.url}
-            placeholder="https://…/rackdiagram?model=fa-x70r4&protocol=fc&…"
-            onChange={(e) => {
-              const url = e.target.value;
-              setF((x) => withNetworkFor(x, url));
-            }}
-          />
-          {urlError && <div className="note error">{urlError}</div>}
-        </Field>
-        <a className="btn small" href={PRD_UI} target="_blank" rel="noreferrer" data-testid="open-prd">
-          Open purerackdiagram ↗
-        </a>
-        <Field label="Number of identical systems">
+        <Field label="Storage">
           <Seg
-            ariaLabel="Number of systems"
-            value={f.arrayCount}
-            onChange={(v) => set('arrayCount', v)}
-            options={[1, 2, 3, 4].map((n) => ({ value: n, label: String(n) }))}
+            ariaLabel="Storage"
+            value={f.storage}
+            onChange={(v) => setF((x) => (v === 'none' ? networkOnly(x) : { ...x, storage: 'prd' }))}
+            options={[
+              { value: 'prd', label: 'purerackdiagram' },
+              { value: 'none', label: 'Network only' },
+            ]}
           />
         </Field>
+        {noStorage ? (
+          <div className="hint" data-testid="qb-no-storage">
+            Builds just the top-of-rack equipment below, cabling the switches&apos; management ports. Add servers or storage later from Devices, or with a
+            purerackdiagram link.
+          </div>
+        ) : (
+          <>
+            <Field
+              label="purerackdiagram link"
+              htmlFor="qb-url"
+              hint={
+                <>
+                  Design the FlashArray or FlashBlade in{' '}
+                  <a href={PRD_UI} target="_blank" rel="noreferrer">
+                    purerackdiagram
+                  </a>{' '}
+                  and click <strong>Cable this rack</strong>, or paste the image URL shown under its diagram here.
+                </>
+              }
+            >
+              <textarea
+                id="qb-url"
+                className={`input mono${urlError ? ' invalid' : ''}`}
+                rows={3}
+                value={f.url}
+                placeholder="https://…/rackdiagram?model=fa-x70r4&protocol=fc&…"
+                onChange={(e) => {
+                  const url = e.target.value;
+                  setF((x) => withNetworkFor(x, url));
+                }}
+              />
+              {urlError && <div className="note error">{urlError}</div>}
+            </Field>
+            <a className="btn small" href={PRD_UI} target="_blank" rel="noreferrer" data-testid="open-prd">
+              Open purerackdiagram ↗
+            </a>
+            <Field label="Number of identical systems">
+              <Seg
+                ariaLabel="Number of systems"
+                value={f.arrayCount}
+                onChange={(v) => set('arrayCount', v)}
+                options={[1, 2, 3, 4].map((n) => ({ value: n, label: String(n) }))}
+              />
+            </Field>
+          </>
+        )}
       </div>
 
       <div className="section">
@@ -152,14 +181,16 @@ export function QuickBuild() {
               options={[0, 1, 2].map((n) => ({ value: n as 0 | 1 | 2, label: String(n) }))}
             />
           </Field>
-          <Field label="Cables per controller">
-            <Seg
-              ariaLabel="Management cables per controller"
-              value={f.auto.mgmtPerController}
-              onChange={(v) => setAuto('mgmtPerController', v)}
-              options={[1, 2].map((n) => ({ value: n as 1 | 2, label: String(n) }))}
-            />
-          </Field>
+          {!noStorage && (
+            <Field label="Cables per controller">
+              <Seg
+                ariaLabel="Management cables per controller"
+                value={f.auto.mgmtPerController}
+                onChange={(v) => setAuto('mgmtPerController', v)}
+                options={[1, 2].map((n) => ({ value: n as 1 | 2, label: String(n) }))}
+              />
+            </Field>
+          )}
         </div>
         {f.mgmtCount > 0 && (
           <>
@@ -202,14 +233,16 @@ export function QuickBuild() {
                     options={[1, 2].map((n) => ({ value: n as 1 | 2, label: n === 2 ? '2 (A/B)' : '1' }))}
                   />
                 </Field>
-                <Field label="FC ports">
-                  <Select
-                    ariaLabel="FC ports per controller"
-                    value={f.auto.fcPortsPerController}
-                    onChange={(v) => setAuto('fcPortsPerController', v)}
-                    options={PORT_LIMITS}
-                  />
-                </Field>
+                {!noStorage && (
+                  <Field label="FC ports">
+                    <Select
+                      ariaLabel="FC ports per controller"
+                      value={f.auto.fcPortsPerController}
+                      onChange={(v) => setAuto('fcPortsPerController', v)}
+                      options={PORT_LIMITS}
+                    />
+                  </Field>
+                )}
               </div>
               {f.sanKind === 'fc-switch' ? (
                 <ModelPicker key="fc" role="fc" ariaLabel="FC switch model" value={f.fcModel} onChange={(v) => set('fcModel', v)} />
@@ -235,22 +268,28 @@ export function QuickBuild() {
               options={[0, 1, 2].map((n) => ({ value: n as 0 | 1 | 2, label: String(n) }))}
             />
           </Field>
-          <Field label="Data ports">
-            <Select
-              ariaLabel="Ethernet ports per controller"
-              value={f.auto.ethPortsPerController}
-              onChange={(v) => setAuto('ethPortsPerController', v)}
-              options={PORT_LIMITS}
-            />
-          </Field>
+          {!noStorage && (
+            <Field label="Data ports">
+              <Select
+                ariaLabel="Ethernet ports per controller"
+                value={f.auto.ethPortsPerController}
+                onChange={(v) => setAuto('ethPortsPerController', v)}
+                options={PORT_LIMITS}
+              />
+            </Field>
+          )}
         </div>
         {f.dataCount > 0 && (
           <>
             <ModelPicker role="data" ariaLabel="Data switch model" value={f.dataModel} onChange={(v) => set('dataModel', v)} />
-            <div className="hint">SFP ports land on QSFP-only switches as breakouts; 100G ports break out of 400G / 800G OSFP ports.</div>
-            <Check checked={f.auto.includeReplication} onChange={(v) => setAuto('includeReplication', v)}>
-              Cable replication ports
-            </Check>
+            {!noStorage && (
+              <>
+                <div className="hint">SFP ports land on QSFP-only switches as breakouts; 100G ports break out of 400G / 800G OSFP ports.</div>
+                <Check checked={f.auto.includeReplication} onChange={(v) => setAuto('includeReplication', v)}>
+                  Cable replication ports
+                </Check>
+              </>
+            )}
           </>
         )}
       </div>
@@ -288,9 +327,11 @@ export function QuickBuild() {
             />
           </Field>
         </div>
-        <Check checked={f.auto.includeShelf} onChange={(v) => setAuto('includeShelf', v)}>
-          Cable expansion shelves
-        </Check>
+        {!noStorage && (
+          <Check checked={f.auto.includeShelf} onChange={(v) => setAuto('includeShelf', v)}>
+            Cable expansion shelves
+          </Check>
+        )}
         <Check checked={f.cableManagers} onChange={(v) => set('cableManagers', v)}>
           Horizontal cable manager below each switch and panel
         </Check>
@@ -322,7 +363,7 @@ export function QuickBuild() {
           onClick={() => (hasDevices ? setConfirm(true) : void build())}
           data-testid="build-rack"
         >
-          Build &amp; auto-cable rack
+          {noStorage ? 'Build network rack' : <>Build &amp; auto-cable rack</>}
         </button>
       </div>
 

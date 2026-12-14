@@ -36,6 +36,25 @@ describe('headless build and report', () => {
     expect(report.devices.some((d) => d.role === 'fc' || d.role === 'patch')).toBe(false);
   });
 
+  it('builds just the network with no storage, cabling the switch management ports', async () => {
+    const fetcher = fixtureFetcher('fa-x70r4-fc');
+    const { project } = await buildProject('none', [['cableManagers', 'true']], fetcher);
+    expect(fetcher.calls).toBe(0);
+    const report = projectReport(project);
+    expect(report.summary.errors).toBe(0);
+    expect(report.devices.some((d) => d.role === 'array')).toBe(false);
+    expect(report.devices.filter((d) => d.role === 'mgmt')).toHaveLength(2);
+    expect(report.devices.filter((d) => d.role === 'data')).toHaveLength(2);
+    // No storage means no FC hosts, so no SAN unless asked for.
+    expect(report.devices.some((d) => d.role === 'fc')).toBe(false);
+    expect(report.devices.some((d) => d.model === 'hcm-1u')).toBe(true);
+    expect(report.summary.cables).toBeGreaterThan(0);
+    expect(report.portMap.every((r) => r.aDevice.startsWith('MGMT') || r.bDevice.startsWith('MGMT'))).toBe(true);
+
+    const withSan = await buildProject('', [['san', 'fc-switch']], fetcher);
+    expect(projectReport(withSan.project).devices.filter((d) => d.role === 'fc')).toHaveLength(2);
+  });
+
   it('rejects bad options before fetching', async () => {
     const fetcher = fixtureFetcher('fa-x70r4-fc');
     await expect(buildProject(fixtureLink('fa-x70r4-fc'), [['dataModel', 'nope']], fetcher)).rejects.toBeInstanceOf(BuildOptionsError);

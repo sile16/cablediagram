@@ -7,7 +7,7 @@ Build a cabled diagram of a data-center rack in a few clicks. Pure Storage Flash
 ## Features
 
 - **From purerackdiagram**: design the FlashArray or FlashBlade in [purerackdiagram](https://sile16.github.io/purerackdiagram/ui/) and click _Cable this rack_ (or paste its link). With no project the rack is built straight away; otherwise you choose to add it to a rack of the current project or start a new one.
-- **Quick build**: choose switch counts and models, and media, around the purerackdiagram system. The app builds the rack and cables it. Management ports are cabled by default with 1 or 2 cables per controller.
+- **Quick build**: choose switch counts and models, and media, around the purerackdiagram system, or for the network alone (no storage yet). The app builds the rack and cables it. Management ports are cabled by default with 1 or 2 cables per controller.
 - **Paste a purerackdiagram link** to use any configuration it supports.
 - **Edit**:
   - Drag devices to new U positions.

@@ -14,7 +14,7 @@ import type { DeviceRole, Project } from '../model/types';
 import type { PureFetchResult } from '../pure/client';
 import { fetchPurePorts } from '../pure/headless';
 import { quickBuild } from '../state/quickBuild';
-import { DEFAULT_FORM, formToConfig, withNetworkFor, type QuickBuildForm } from '../state/quickBuildPrefs';
+import { DEFAULT_FORM, formToConfig, NETWORK_ONLY_FORM, withNetworkFor, type QuickBuildForm } from '../state/quickBuildPrefs';
 import { shareHash, SHARE_LINK_MAX_CHARS } from '../state/share';
 import { applyBuildOptions, normalizeOptionName, PROJECT_FILE_OPTIONS, type ProjectSettings } from './options';
 
@@ -69,8 +69,11 @@ export async function buildProject(
   entries: Iterable<[string, string]> = [],
   fetcher: (link: string) => Promise<PureFetchResult> = (l) => fetchPurePorts(l),
 ): Promise<BuildResult> {
-  const { form, settings } = resolveForm(link, entries);
-  const fetched = await fetcher(link);
+  // No link (or "none"): just the network equipment, no storage system.
+  const noStorage = !link.trim() || link.trim().toLowerCase() === 'none';
+  // Without storage there are no FC hosts, so no SAN unless asked for.
+  const { form, settings } = resolveForm(noStorage ? '' : link, entries, noStorage ? NETWORK_ONLY_FORM : DEFAULT_FORM);
+  const fetched = noStorage ? undefined : await fetcher(link);
   const built = await quickBuild(formToConfig(form), fetched);
   applySettings(built.project, settings);
   return { project: built.project, notes: built.notes };

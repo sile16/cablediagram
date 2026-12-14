@@ -22,6 +22,25 @@ test('empty state points to purerackdiagram and to pasting a link', async ({ pag
   await expect(page.getByTestId('quick-build')).toContainText('Paste a purerackdiagram link first');
 });
 
+test('a new project can start with just the top-of-rack network, no storage', async ({ page }) => {
+  await page.getByTestId('empty-network-only').click();
+  const qb = page.getByTestId('quick-build');
+  await expect(qb.getByTestId('qb-no-storage')).toBeVisible();
+  await expect(page.locator('#qb-url')).toHaveCount(0);
+  await expect(qb.getByRole('button', { name: 'Build network rack' })).toBeVisible();
+  await page.getByTestId('build-rack').click();
+  await expect(page.locator('.busy')).toHaveCount(0);
+  const report = await page.evaluate(() => window.cableDiagram!.report());
+  expect(report.devices.map((d) => d.role).sort()).toEqual(['data', 'data', 'mgmt', 'mgmt']);
+  expect(report.summary.cables).toBeGreaterThan(0);
+  expect(report.summary.errors).toBe(0);
+  await expect(page.locator('[data-conn-id]').first()).toBeVisible();
+
+  // Switching back to purerackdiagram asks for the link again.
+  await page.getByRole('radio', { name: 'purerackdiagram' }).click();
+  await expect(page.locator('#qb-url')).toBeVisible();
+});
+
 test('quick build cables a FlashArray FC rack with no issues', async ({ page }) => {
   await buildRack(page);
   const n = await cableCount(page);

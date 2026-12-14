@@ -33,6 +33,13 @@ describe('command-line tool', () => {
     expect(report.devices.some((d: { model: string }) => d.model === 'eth-32x100g')).toBe(true);
   });
 
+  it('builds just the network with "none"', async () => {
+    const t = io();
+    expect(await run(['build', 'none', '--data', '1', '--format', 'summary'], t)).toBe(0);
+    expect(t.stdout()).toMatch(/0 errors/);
+    expect(t.stdout()).not.toMatch(/FA-|FB-/);
+  });
+
   it('prints CSV and text formats', async () => {
     const t = io();
     expect(await run(['build', link, '--format', 'portmap'], t)).toBe(0);

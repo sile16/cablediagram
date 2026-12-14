@@ -12,8 +12,8 @@ import { fetchPureDevice, type PureFetchResult } from '../pure/client';
 export interface QuickBuildConfig {
   projectName: string;
   rackHeight: number;
-  /** Storage comes from purerackdiagram: its link. */
-  storage: { source: 'url'; url: string };
+  /** Storage comes from purerackdiagram (its link), or there is none: just the network equipment. */
+  storage: { source: 'url'; url: string } | { source: 'none' };
   arrayCount: number;
   mgmt: { count: 0 | 1 | 2; model: string };
   san: { kind: 'none' | 'fc-switch' | 'patch'; count: 1 | 2; model: string };
@@ -21,10 +21,6 @@ export interface QuickBuildConfig {
   /** A 1U horizontal cable manager below each switch and panel. */
   cableManagers?: boolean;
   auto: AutoCableOptions;
-}
-
-export function storageUrl(c: QuickBuildConfig['storage']): string {
-  return c.url;
 }
 
 function switchesOf(role: DeviceRole, count: number, model: string, prefix?: string): Device[] {
@@ -37,12 +33,16 @@ function switchesOf(role: DeviceRole, count: number, model: string, prefix?: str
 export interface QuickBuildResult {
   project: Project;
   notes: string[];
-  pure: PureFetchResult;
+  /** The storage system, unless the build had none. */
+  pure?: PureFetchResult;
 }
 
-/** Build the rack. `fetched` reuses a device already loaded from purerackdiagram (an incoming link). */
+/**
+ * Build the rack. `fetched` reuses a device already loaded from purerackdiagram (an incoming link).
+ * With no storage it builds just the network equipment; auto-cabling then cables the switches' management ports.
+ */
 export async function quickBuild(cfg: QuickBuildConfig, fetched?: PureFetchResult): Promise<QuickBuildResult> {
-  const pure = fetched ?? (await fetchPureDevice(storageUrl(cfg.storage)));
+  const pure = fetched ?? (cfg.storage.source === 'url' ? await fetchPureDevice(cfg.storage.url) : undefined);
   const project = emptyProject(cfg.projectName.trim() || 'New rack');
   const rack = project.racks[0]!;
   rack.heightRu = cfg.rackHeight;
@@ -55,7 +55,7 @@ export async function quickBuild(cfg: QuickBuildConfig, fetched?: PureFetchResul
     ...(cfg.san.kind === 'patch' ? switchesOf('patch', cfg.san.count, cfg.san.model, 'FC-PP') : []),
   ];
   const names: string[] = devices.map((d) => d.name);
-  for (let i = 0; i < Math.max(1, cfg.arrayCount); i++) {
+  for (let i = 0; pure && i < Math.max(1, cfg.arrayCount); i++) {
     const name = pureDefaultName(pure.source.model, names);
     names.push(name);
     devices.push(createPureDevice(pure, name, 1));
@@ -77,7 +77,8 @@ export async function quickBuild(cfg: QuickBuildConfig, fetched?: PureFetchResul
   const result = autoCable(project, project.autoOptions);
   project.connections = result.connections;
 
-  const notes = [...pure.notes, ...result.notes];
+  const notes = [...(pure?.notes ?? []), ...result.notes];
+  if (devices.length === 0) notes.push('Nothing to build: choose some switches or panels.');
   const needed = devices.reduce((s, d) => s + d.heightRu, 0);
   if (needed > rack.heightRu) notes.push(`The equipment needs ${needed}U but the rack is ${rack.heightRu}U.`);
   return { project, notes, pure };

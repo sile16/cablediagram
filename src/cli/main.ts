@@ -40,7 +40,7 @@ const ROLES: DeviceRole[] = ['mgmt', 'data', 'fc', 'patch', 'server', 'other'];
 const USAGE = `Cable Diagram: cabled racks around Pure Storage systems, from the command line.
 
 Usage:
-  cablediagram build <purerackdiagram link> [--<option> <value> ...] [--format <f>] [--out <file>]
+  cablediagram build <purerackdiagram link | none> [--<option> <value> ...] [--format <f>] [--out <file>]
   cablediagram report <project file> [--autocable] [--format <f>] [--out <file>]
   cablediagram models [--role mgmt|data|fc|patch|server|other] [--json]
   cablediagram options [--json]
@@ -141,7 +141,11 @@ export async function run(argv: string[], io: Io): Promise<number> {
     if (!FORMATS.includes(format)) throw new Error(`--format must be one of ${FORMATS.join(', ')}.`);
     const target = pos[1];
     if (!target)
-      throw new Error(cmd === 'build' ? 'Give the purerackdiagram link: cablediagram build "<link>".' : 'Give the project file: cablediagram report <file>.');
+      throw new Error(
+        cmd === 'build'
+          ? 'Give the purerackdiagram link (or none for just the network): cablediagram build "<link>".'
+          : 'Give the project file: cablediagram report <file>.',
+      );
     const optionFlags = flags.filter(([k]) => !TOOL_FLAGS.includes(k.toLowerCase()));
 
     let project: Project;

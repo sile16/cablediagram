@@ -48,6 +48,7 @@ A single-file Node.js (18 or later) program, hosted with the app:
     curl -fsSLO ${base}cablediagram.mjs
     node cablediagram.mjs build "${example}" --dataModel eth-32x100g --san patch
     node cablediagram.mjs build "<link>" --format portmap > portmap.csv
+    node cablediagram.mjs build none --data 2 --mgmt 2         # just the top-of-rack network, no storage
     node cablediagram.mjs build "<link>" --format link      # a link that opens the result in the app
     node cablediagram.mjs report project.cablediagram.json   # report on a saved project file
     node cablediagram.mjs models --role data                 # model ids for the options
@@ -69,7 +70,7 @@ Share links (${base}#s=3z.…, or #view&s=… for view-only) hold a whole projec
 
 The page exposes window.cableDiagram once it has loaded (wait for it to be defined):
 
-- await cableDiagram.build(link, { dataModel: 'eth-32x100g', san: 'patch' }) → report. Opens the result as a new project (the open one is kept in File → Projects).
+- await cableDiagram.build(link, { dataModel: 'eth-32x100g', san: 'patch' }) → report. Pass 'none' as the link for just the network equipment (no storage; SAN defaults to none and the switches' management ports are cabled). Opens the result as a new project (the open one is kept in File → Projects).
 - cableDiagram.report() → report of the open project.
 - cableDiagram.project() → the open project (the project-file JSON).
 - cableDiagram.open(projectJson) → report. Opens a project file's contents as a new project.
