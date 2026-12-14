@@ -28,6 +28,11 @@ function pickFixture(q: URLSearchParams): Fixture | undefined {
     const fq = new URLSearchParams(f.query);
     return fq.get('model') === model && ((fq.get('xfm') ?? '').toLowerCase() === 'true') === xfm;
   });
+  // Multi-chassis FlashBlade fixtures only answer for their own blade count.
+  const blades = q.get('no_of_blades');
+  const sameBlades = candidates.filter((f) => new URLSearchParams(f.query).get('no_of_blades') === blades);
+  if (sameBlades.length) candidates.splice(0, candidates.length, ...sameBlades);
+  else candidates.splice(0, candidates.length, ...candidates.filter((f) => !f.query.includes('no_of_blades=20')));
   const protocol = q.get('protocol');
   return candidates.find((f) => new URLSearchParams(f.query).get('protocol') === protocol && !f.query.includes('datapacks=63-63')) ?? candidates[0];
 }

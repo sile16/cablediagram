@@ -11,6 +11,7 @@ const FIXTURES = {
   'fa-x20r5-fc': 'model=fa-x20r5&protocol=fc&face=back&datapacks=63',
   'fb-s200r2': 'model=fb-s200r2&face=back&no_of_blades=10&no_of_drives_per_blade=2&drive_size=48',
   'fb-s200r2-xfm': 'model=fb-s200r2&face=back&no_of_blades=10&no_of_drives_per_blade=2&drive_size=48&xfm=TRUE&xfm_model=8400',
+  'fb-s200r2-xfm-2ch': 'model=fb-s200r2&face=back&no_of_blades=20&no_of_drives_per_blade=2&drive_size=48&xfm=TRUE&xfm_model=8400',
 };
 
 await mkdir(new URL('../src/test/fixtures/', import.meta.url), { recursive: true });

@@ -4,7 +4,11 @@
  * Quirks handled here (all observed in live API responses):
  *  - Port names are not unique: expansion shelves repeat controller port names
  *    ("ct0.eth0" on both chassis and shelf) and multi-XFM/FIOM FlashBlades repeat
- *    unprefixed names ("eth20" on each fabric module). We disambiguate them.
+ *    unprefixed names ("eth20" on each fabric module). Multi-chassis FlashBlades
+ *    repeat FIOM names ("fm0.eth1" on every chassis): they become "ch1.fm0.eth1",
+ *    "ch2.fm0.eth1", ... numbered top to bottom.
+ *  - `config.ru` undercounts multi-chassis FlashBlades (7 U for two chassis and
+ *    a pair of XFMs); `pureRu` trusts the image height when they disagree.
  *  - The shipped-optic speed field is spelled both `port_sfp_speed` and `port_sfp_speeds`.
  *  - Connectors are reported as "qsfp" and "qsfp28".
  *  - Coordinates are image pixels; we scale them so the device is RU_HEIGHT per rack unit.
@@ -52,6 +56,17 @@ function protocolOf(portType: string | undefined): PortProtocol {
   if (portType === 'fc') return 'fc';
   if (portType === 'sas') return 'sas';
   return 'eth';
+}
+
+/** Rear images are about this many pixels per rack unit. */
+const PX_PER_RU = 260;
+
+/** Rack units of a rear image: purerackdiagram's `config.ru`, unless the image height says otherwise. */
+export function pureRu(configRu: unknown, imageHeight: number): number {
+  const fromImage = Math.max(1, Math.round(imageHeight / PX_PER_RU));
+  const ru = Number(configRu);
+  if (!ru || ru <= 0) return fromImage;
+  return imageHeight && Math.abs(ru - imageHeight / PX_PER_RU) >= 1 ? fromImage : ru;
 }
 
 /** Scale factor that maps image pixels to world units for a device of `ru` rack units. */
@@ -102,7 +117,13 @@ export function normalizePurePorts(raw: RawPurePort[], opts: { family: 'fa' | 'f
       continue;
     }
 
-    if (prefixed) {
+    if (prefixed && opts.family === 'fb' && /^fm\d+$/.test(baseGroup!)) {
+      // One FIOM port per chassis, chassis stacked top to bottom.
+      sorted.forEach((p, i) => {
+        const group = `ch${i + 1}.${baseGroup}`;
+        result.push(toPortDef(p, `ch${i + 1}.${name}`, group, opts.scale));
+      });
+    } else if (prefixed) {
       // Shelf duplicates: the occurrence nearest the chassis' own ports keeps the plain name.
       const cy = chassisY.get(baseGroup!);
       let chassisIdx = -1;

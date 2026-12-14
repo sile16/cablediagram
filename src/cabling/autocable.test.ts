@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { autoCable } from './autocable';
+import { autoCable, xfmPortFor } from './autocable';
 import { validateProject } from './validate';
 import { pureFromFixture, standardProject } from '../test/helpers';
 import { createCatalogDevice, emptyProject } from '../model/factory';
-import type { Connection, Project } from '../model/types';
+import type { Connection, PortDef, Project } from '../model/types';
 
 function names(p: Project, c: Connection) {
   const d = (id: string) => p.devices.find((x) => x.id === id)!.name;
@@ -188,29 +188,82 @@ describe('autoCable - shelves and FlashBlade', () => {
     expect(shelf.every((c) => c.cable === 'dac-qsfp28-100g')).toBe(true);
   });
 
-  it('cables FlashBlade FM data ports to the data switches', () => {
+  it('cables a single-chassis FlashBlade: FIOM ports alternate switch A / B, FIOM management ports cabled', () => {
     const p = standardProject('fb-s200r2', { dataModel: 'eth-32x100g' });
     run(p);
     const eth = p.connections.filter((c) => c.category === 'eth');
     expect(eth).toHaveLength(8);
     expect(eth.every((c) => c.b.lane === undefined && c.cable === 'mpo12-om4')).toBe(true);
+    // FlashBlade Best Practices for Networking: ETH1 -> ToR 1, ETH2 -> ToR 2, ETH3 -> ToR 1, ETH4 -> ToR 2 on each FIOM.
+    const sw = (id: string) => p.devices.find((d) => d.id === eth.find((c) => c.a.portId === id)!.b.deviceId)!.name;
+    for (const fm of ['fm0', 'fm1']) {
+      expect([1, 2, 3, 4].map((n) => sw(`${fm}.eth${n}`))).toEqual([sw(`${fm}.eth1`), sw(`${fm}.eth2`), sw(`${fm}.eth1`), sw(`${fm}.eth2`)]);
+      expect(sw(`${fm}.eth1`)).not.toBe(sw(`${fm}.eth2`));
+    }
     const mgmt = p.connections.filter((c) => c.category === 'mgmt' && c.a.portId.startsWith('fm'));
     expect(mgmt.map((c) => c.a.portId)).toEqual(['fm0.eth5', 'fm1.eth5']);
     expect(validateProject(p).filter((i) => i.severity === 'error')).toEqual([]);
   });
 
-  it('cables FlashBlade with XFMs: FM -> XFM uplinks, XFM cross-connects, XFM data -> switches', () => {
+  it('maps FIOM ports to XFM ports as in the multi-chassis cabling reference', () => {
+    const port = (name: string) => ({ id: name, name, group: name.slice(0, name.lastIndexOf('.')) }) as PortDef;
+    // XFM ports are 0-based in purerackdiagram: eth0 is ETH1.
+    expect(xfmPortFor(port('fm0.eth1'))).toEqual({ xfm: 0, port: 'eth0' }); // CH1.FM1.ETH1 -> XFM1.ETH1
+    expect(xfmPortFor(port('fm0.eth2'))).toEqual({ xfm: 1, port: 'eth0' }); // CH1.FM1.ETH2 -> XFM2.ETH1
+    expect(xfmPortFor(port('fm0.eth3'))).toEqual({ xfm: 0, port: 'eth10' }); // CH1.FM1.ETH3 -> XFM1.ETH11
+    expect(xfmPortFor(port('fm0.eth4'))).toEqual({ xfm: 1, port: 'eth10' }); // CH1.FM1.ETH4 -> XFM2.ETH11
+    expect(xfmPortFor(port('fm1.eth1'))).toEqual({ xfm: 0, port: 'eth1' }); // CH1.FM2.ETH1 -> XFM1.ETH2
+    expect(xfmPortFor(port('fm1.eth4'))).toEqual({ xfm: 1, port: 'eth11' }); // CH1.FM2.ETH4 -> XFM2.ETH12
+    expect(xfmPortFor(port('ch2.fm0.eth1'))).toEqual({ xfm: 0, port: 'eth2' }); // CH2.FM1.ETH1 -> XFM1.ETH3
+    expect(xfmPortFor(port('ch3.fm1.eth3'))).toEqual({ xfm: 0, port: 'eth15' }); // CH3.FM2.ETH3 -> XFM1.ETH16
+    expect(xfmPortFor(port('ch5.fm1.eth4'))).toEqual({ xfm: 1, port: 'eth19' }); // CH5.FM2.ETH4 -> XFM2.ETH20
+    expect(xfmPortFor(port('ch6.fm0.eth1'))).toBeUndefined();
+  });
+
+  it('cables FlashBlade with XFMs: fixed FIOM -> XFM ports, ISLs, XFM uplinks -> switches, only XFM management', () => {
     const p = standardProject('fb-s200r2-xfm', { dataModel: 'eth-32x100g' });
     run(p);
     const up = p.connections.filter((c) => c.category === 'uplink');
-    const fmToXfm = up.filter((c) => c.a.portId.startsWith('fm'));
-    expect(fmToXfm).toHaveLength(8);
-    expect(new Set(fmToXfm.map((c) => c.b.portId.split('.')[0]))).toEqual(new Set(['xfm0', 'xfm1']));
-    const cross = up.filter((c) => c.a.portId.startsWith('xfm'));
-    expect(cross).toHaveLength(2);
+    const pairs = up.map((c) => [c.a.portId, c.b.portId]).sort();
+    expect(pairs).toEqual(
+      [
+        ['fm0.eth1', 'xfm0.eth0'],
+        ['fm0.eth2', 'xfm1.eth0'],
+        ['fm0.eth3', 'xfm0.eth10'],
+        ['fm0.eth4', 'xfm1.eth10'],
+        ['fm1.eth1', 'xfm0.eth1'],
+        ['fm1.eth2', 'xfm1.eth1'],
+        ['fm1.eth3', 'xfm0.eth11'],
+        ['fm1.eth4', 'xfm1.eth11'],
+        ['xfm0.eth30', 'xfm1.eth30'],
+        ['xfm0.eth31', 'xfm1.eth31'],
+      ].sort(),
+    );
+    expect(up.every((c) => c.cable === 'dac-qsfp28-100g')).toBe(true);
     const eth = p.connections.filter((c) => c.category === 'eth');
-    expect(eth.every((c) => c.a.portId.startsWith('xfm'))).toBe(true);
+    expect(eth.every((c) => /^xfm\d\.eth2[0-7]$/.test(c.a.portId))).toBe(true);
     expect(eth).toHaveLength(16);
+    const mgmt = p.connections.filter((c) => c.category === 'mgmt' && p.devices.find((d) => d.id === c.a.deviceId)!.kind === 'pure');
+    expect(mgmt.map((c) => c.a.portId).sort()).toEqual(['xfm0.mgmt', 'xfm1.mgmt']);
+    expect(validateProject(p).filter((i) => i.severity === 'error')).toEqual([]);
+  });
+
+  it('cables a two-chassis FlashBlade to the XFMs per chassis', () => {
+    const p = standardProject('fb-s200r2-xfm-2ch', { dataModel: 'eth-32x100g' });
+    const fb = p.devices.find((d) => d.kind === 'pure')!;
+    expect(fb.heightRu).toBe(12);
+    const r = run(p);
+    expect(r.notes).toEqual([]);
+    const up = p.connections.filter((c) => c.category === 'uplink');
+    expect(up).toHaveLength(18);
+    const to = (id: string) => up.find((c) => c.a.portId === id)?.b.portId;
+    expect(to('ch1.fm0.eth1')).toBe('xfm0.eth0');
+    expect(to('ch1.fm1.eth1')).toBe('xfm0.eth1');
+    expect(to('ch2.fm0.eth1')).toBe('xfm0.eth2');
+    expect(to('ch2.fm1.eth2')).toBe('xfm1.eth3');
+    expect(to('ch2.fm0.eth3')).toBe('xfm0.eth12');
+    expect(to('ch2.fm1.eth4')).toBe('xfm1.eth13');
+    expect(p.connections.some((c) => c.category === 'mgmt' && /fm\d\.eth5$/.test(c.a.portId))).toBe(false);
     expect(validateProject(p).filter((i) => i.severity === 'error')).toEqual([]);
   });
 

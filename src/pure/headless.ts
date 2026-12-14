@@ -5,7 +5,7 @@
  */
 
 import type { PureFetchResult, PureImage } from './client';
-import { normalizePurePorts, pureScale, type RawPureResponse } from './normalize';
+import { normalizePurePorts, pureRu, pureScale, type RawPureResponse } from './normalize';
 import { jsonUrl, parsePureUrl } from './url';
 
 export type FetchLike = (url: string, init?: { signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
@@ -47,7 +47,7 @@ export async function fetchPurePorts(input: string, fetchImpl: FetchLike = fetch
   if (!ok) throw new Error(`purerackdiagram returned HTTP ${status}.`);
 
   const [width, height] = raw.image_size ?? [0, 0];
-  const ru = Number(raw.config?.ru) || Math.max(1, Math.round(height / 260));
+  const ru = pureRu(raw.config?.ru, height);
   const scale = pureScale(height, ru);
   const model = String(raw.config?.model_str ?? parsed.model).toLowerCase();
   const ports = normalizePurePorts(raw.ports ?? [], { family: parsed.family, model, scale });

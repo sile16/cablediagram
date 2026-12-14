@@ -1,4 +1,4 @@
-import { normalizePurePorts, pureScale, type RawPurePort } from '../pure/normalize';
+import { normalizePurePorts, pureRu, pureScale, type RawPurePort } from '../pure/normalize';
 import { createCatalogDevice, emptyProject } from '../model/factory';
 import { uid } from '../model/ids';
 import { DEFAULT_RACK_ID, type Device, type Project } from '../model/types';
@@ -9,6 +9,7 @@ import faXl from './fixtures/fa-xl170r5-fc.json';
 import faX20r5 from './fixtures/fa-x20r5-fc.json';
 import fbS from './fixtures/fb-s200r2.json';
 import fbSXfm from './fixtures/fb-s200r2-xfm.json';
+import fbSXfm2 from './fixtures/fb-s200r2-xfm-2ch.json';
 
 interface Fixture {
   query: string;
@@ -25,6 +26,7 @@ export const FIXTURES = {
   'fa-x20r5-fc': faX20r5,
   'fb-s200r2': fbS,
   'fb-s200r2-xfm': fbSXfm,
+  'fb-s200r2-xfm-2ch': fbSXfm2,
 } as unknown as Record<string, Fixture>;
 
 export function pureFromFixture(key: keyof typeof FIXTURES, name: string, ru: number, rackId: string = DEFAULT_RACK_ID): Device {
@@ -32,7 +34,8 @@ export function pureFromFixture(key: keyof typeof FIXTURES, name: string, ru: nu
   const [w, h] = f.image_size as [number, number];
   const model = (f.config.model_str ?? new URLSearchParams(f.query).get('model') ?? '').toLowerCase();
   const family = model.startsWith('fb') ? 'fb' : 'fa';
-  const scale = pureScale(h, f.config.ru);
+  const heightRu = pureRu(f.config.ru, h);
+  const scale = pureScale(h, heightRu);
   return {
     id: uid('dev'),
     name,
@@ -41,7 +44,7 @@ export function pureFromFixture(key: keyof typeof FIXTURES, name: string, ru: nu
     model,
     rackId,
     ru,
-    heightRu: f.config.ru,
+    heightRu,
     width: Math.round(w * scale),
     portsFace: 'rear',
     ports: normalizePurePorts(f.ports as RawPurePort[], { family, model, scale }),
@@ -50,7 +53,7 @@ export function pureFromFixture(key: keyof typeof FIXTURES, name: string, ru: nu
       url: `https://example.test/rackdiagram?${f.query}`,
       family,
       model,
-      ru: f.config.ru,
+      ru: heightRu,
       rear: { width: w, height: h },
     },
   };

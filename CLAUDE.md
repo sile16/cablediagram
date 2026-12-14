@@ -31,7 +31,9 @@ Unit tests and e2e tests never hit the network. Unit tests build Pure devices fr
 - **Ports are only returned for `face=back`.** URLs are normalized to back for ports; the front image is fetched separately (best effort).
 - Port `loc` is in image pixels: about 260 px per RU and 2625 px wide for rear images. Front images are wider. The diagram's world units match this (`RU_HEIGHT=260`, `RACK_WIDTH=2625`).
 - Gotchas handled in `normalize.ts`:
-  - Port names repeat across shelves and across FlashBlade XFMs/FIOMs. They're disambiguated as `shelf1.ct0.eth0` and `xfm0.eth20`.
+  - Port names repeat across shelves, FlashBlade XFMs and (multi-chassis) FIOMs. They're disambiguated as `shelf1.ct0.eth0`, `xfm0.eth20` and `ch2.fm0.eth1` (chassis numbered top to bottom; a single chassis keeps `fm0.eth1`).
+  - `config.ru` undercounts multi-chassis FlashBlades; `pureRu` uses the image height (~260 px/RU) when they disagree.
+  - XFM ports are 0-based (`eth0` is the install guide's ETH1): `eth0`–`eth19` chassis ports, `eth20`–`eth27` uplinks (ETH21–28), `eth30`/`eth31` ISLs. FIOM→XFM cabling follows the fixed 1–5 chassis layout in `xfmPortFor` (autocable.ts).
   - The speed field is spelled both `port_sfp_speed` and `port_sfp_speeds`.
   - FlashBlade configs lack `model_str`.
 - Never hard-code Pure port layouts; they come from the API. Images are cached in IndexedDB (`prd:v1:` keys). Projects store only the URL plus normalized ports.

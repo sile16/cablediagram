@@ -11,9 +11,13 @@
  *  - Ethernet data and replication: same A / B alternation onto the data switches.
  *    A 10/25G SFP port uses a QSFP switch port with a 4x breakout when no SFP port is free.
  *  - Shelves: a shelf port "shelfN.ct0.eth0" is cabled to chassis port "ct0.eth0".
- *  - FlashBlade with XFMs: blade fabric-module data ports go to XFM chassis-uplink
- *    ports; XFM "Cross Connect" ports are cabled between the XFM pair; XFM data
- *    ports go to the data switches.
+ *  - FlashBlade, single chassis: FIOM ports 1-4 alternate data switch A / B
+ *    (ETH1 -> A, ETH2 -> B, ...) and each FIOM's management port goes to management.
+ *  - FlashBlade with XFMs (multi-chassis, FB-S-MC-Accessory-Kit, 1x100G): each
+ *    chassis' FIOM ports go to fixed XFM ports (see `xfmPortFor`), the ISL ports
+ *    (ETH31, ETH32) are cabled between the XFM pair, XFM uplinks (ETH21-28) alternate
+ *    data switch A / B, and only the XFMs' management ports are cabled: the FIOMs'
+ *    are left empty.
  *  - Switch OOB "mgmt0" ports go to the management switches.
  *
  * Connections the user edited (auto=false) are kept. Their ports are never reused,
@@ -98,6 +102,34 @@ export function isMgmtPort(p: PortDef): boolean {
 
 function groupOf(p: PortDef): string {
   return p.group ?? p.name.split('.')[0] ?? '';
+}
+
+/** A FlashBlade FIOM port: group "fm0" (single chassis) or "ch2.fm1" (multi-chassis). */
+const FIOM_GROUP = /^(?:ch(\d+)\.)?fm(\d+)$/;
+const isFiomPort = (p: PortDef) => FIOM_GROUP.test(groupOf(p));
+
+/** Chassis served by the 1x100G kit (FB-S-MC-Accessory-Kit); larger systems use 2x100G splitter cables. */
+const XFM_1X100G_MAX_CHASSIS = 5;
+
+/**
+ * The XFM port a FIOM port is cabled to, in the 1-5 chassis 1x100G layout of the
+ * FlashBlade//S multi-chassis install guide (also the "Multi-Chassis Cabling Assignment
+ * Quick Reference"). For chassis N (1-based), FIOM f (1, 2) and FIOM port e (1-4):
+ * odd ports go to XFM1 and even ports to XFM2, on XFM port 2N - 2 + f, plus 10 for ports 3 and 4.
+ * E.g. CH1.FM1.ETH1 -> XFM1.ETH1, CH1.FM2.ETH1 -> XFM1.ETH2, CH1.FM1.ETH3 -> XFM1.ETH11,
+ * CH1.FM1.ETH2 -> XFM2.ETH1. purerackdiagram numbers XFM ports from 0 ("eth0" is ETH1).
+ * Returns undefined for ports outside the layout.
+ */
+export function xfmPortFor(fiomPort: PortDef): { xfm: number; port: string } | undefined {
+  const g = FIOM_GROUP.exec(groupOf(fiomPort));
+  const e = /\.eth(\d+)$/.exec(fiomPort.name);
+  if (!g || !e) return undefined;
+  const chassis = Number(g[1] ?? 1);
+  const fiom = Number(g[2]) + 1;
+  const eth = Number(e[1]);
+  if (chassis < 1 || chassis > XFM_1X100G_MAX_CHASSIS || fiom > 2 || eth < 1 || eth > 4) return undefined;
+  const xfmEth = 2 * chassis - 2 + fiom + (eth >= 3 ? 10 : 0);
+  return { xfm: (eth - 1) % 2, port: `eth${xfmEth - 1}` };
 }
 
 /** Ports grouped by controller / module, groups and ports in natural order. */
@@ -312,18 +344,22 @@ export function autoCable(project: Project, opts: AutoCableOptions = project.aut
       }
     }
 
-    // --- FlashBlade fabric modules -> XFM chassis uplinks, XFM cross connects
+    // --- FlashBlade FIOMs -> XFM chassis ports (fixed layout), XFM ISLs
     if (hasXfm) {
-      const uplinkUnits = byController(ports.filter((p) => hasService(p, 'chassis uplink')));
-      const fmData = byController(ports.filter((p) => /^fm\d/.test(groupOf(p)) && primaryService(p) === 'data'));
-      let k = 0;
-      for (const ctrl of fmData) {
-        for (const p of ctrl) {
-          const unit = uplinkUnits[k % uplinkUnits.length];
-          k++;
-          const up = unit?.find((u) => alloc.isFree(arr, u));
-          if (up) direct(arr, p, arr, up, 'uplink');
-        }
+      const xfmGroups = [...new Set(ports.filter((p) => hasService(p, 'chassis uplink')).map(groupOf))].sort(naturalCompare);
+      const fiomData = ports.filter((p) => isFiomPort(p) && p.cage !== 'rj45' && primaryService(p) === 'data');
+      let beyond = 0;
+      for (const p of fiomData.sort((a, b) => naturalCompare(a.name, b.name))) {
+        const at = xfmPortFor(p);
+        const group = at && xfmGroups[at.xfm];
+        const up = group && ports.find((u) => u.id === `${group}.${at.port}` && hasService(u, 'chassis uplink'));
+        if (up) direct(arr, p, arr, up, 'uplink');
+        else if (!at) beyond++;
+      }
+      if (beyond) {
+        notes.push(
+          `${arr.name}: ${beyond} FIOM ports were left for you to cable. Auto-cabling follows the 1-${XFM_1X100G_MAX_CHASSIS} chassis layout; larger systems use 2x100G splitter cables (FB-XFM8400-MC-Accessory-Kit).`,
+        );
       }
       const cross = ports.filter((p) => hasService(p, 'cross connect'));
       const byBase = new Map<string, PortDef[]>();
@@ -338,7 +374,8 @@ export function autoCable(project: Project, opts: AutoCableOptions = project.aut
 
     // --- Management
     if (mgmtSw.length) {
-      const ctrls = byController(ports.filter(isMgmtPort));
+      // With XFMs only the XFMs' management ports are cabled; the FIOMs' stay empty.
+      const ctrls = byController(ports.filter((p) => isMgmtPort(p) && !(hasXfm && isFiomPort(p))));
       ctrls.forEach((ctrl, ci) => {
         limit(ctrl, opts.mgmtPerController).forEach((p, pi) => {
           const idx = opts.mgmtPerController === 1 ? ci : pi;
@@ -355,9 +392,9 @@ export function autoCable(project: Project, opts: AutoCableOptions = project.aut
       }
     }
 
-    // --- Ethernet data (skip FM ports that feed XFMs)
+    // --- Ethernet data (skip FIOM ports that feed XFMs)
     if (dataSw.length) {
-      const dataPorts = ports.filter((p) => p.protocol === 'eth' && p.cage !== 'rj45' && primaryService(p) === 'data' && !(hasXfm && /^fm\d/.test(groupOf(p))));
+      const dataPorts = ports.filter((p) => p.protocol === 'eth' && p.cage !== 'rj45' && primaryService(p) === 'data' && !(hasXfm && isFiomPort(p)));
       for (const ctrl of byController(dataPorts)) {
         limit(ctrl, opts.ethPortsPerController).forEach((p, pi) => link(arr, p, dataSw, pi % dataSw.length, 'eth', 'data'));
       }

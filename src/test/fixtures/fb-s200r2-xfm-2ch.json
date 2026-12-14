@@ -1,0 +1,2250 @@
+{
+ "query": "model=fb-s200r2&face=back&no_of_blades=20&no_of_drives_per_blade=2&drive_size=48&xfm=TRUE&xfm_model=8400",
+ "image_size": [
+  2606,
+  3104
+ ],
+ "config": {
+  "ru": 7
+ },
+ "ports": [
+  {
+   "loc": [
+    267,
+    95
+   ],
+   "name": "eth0",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    267,
+    359
+   ],
+   "name": "eth0",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    267,
+    185
+   ],
+   "name": "eth1",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    267,
+    449
+   ],
+   "name": "eth1",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    884,
+    95
+   ],
+   "name": "eth10",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    884,
+    359
+   ],
+   "name": "eth10",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    884,
+    185
+   ],
+   "name": "eth11",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    884,
+    449
+   ],
+   "name": "eth11",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1026,
+    95
+   ],
+   "name": "eth12",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1026,
+    359
+   ],
+   "name": "eth12",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1026,
+    185
+   ],
+   "name": "eth13",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1026,
+    449
+   ],
+   "name": "eth13",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1137,
+    95
+   ],
+   "name": "eth14",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1137,
+    359
+   ],
+   "name": "eth14",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1137,
+    185
+   ],
+   "name": "eth15",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1137,
+    449
+   ],
+   "name": "eth15",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1279,
+    95
+   ],
+   "name": "eth16",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1279,
+    359
+   ],
+   "name": "eth16",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1279,
+    185
+   ],
+   "name": "eth17",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1279,
+    449
+   ],
+   "name": "eth17",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1390,
+    95
+   ],
+   "name": "eth18",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1390,
+    359
+   ],
+   "name": "eth18",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1390,
+    185
+   ],
+   "name": "eth19",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1390,
+    449
+   ],
+   "name": "eth19",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    378,
+    95
+   ],
+   "name": "eth2",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    378,
+    359
+   ],
+   "name": "eth2",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1532,
+    95
+   ],
+   "name": "eth20",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1532,
+    359
+   ],
+   "name": "eth20",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1532,
+    185
+   ],
+   "name": "eth21",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1532,
+    449
+   ],
+   "name": "eth21",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1643,
+    95
+   ],
+   "name": "eth22",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1643,
+    359
+   ],
+   "name": "eth22",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1643,
+    185
+   ],
+   "name": "eth23",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1643,
+    449
+   ],
+   "name": "eth23",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1785,
+    95
+   ],
+   "name": "eth24",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1785,
+    359
+   ],
+   "name": "eth24",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1785,
+    185
+   ],
+   "name": "eth25",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1785,
+    449
+   ],
+   "name": "eth25",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1896,
+    95
+   ],
+   "name": "eth26",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1896,
+    359
+   ],
+   "name": "eth26",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1896,
+    185
+   ],
+   "name": "eth27",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1896,
+    449
+   ],
+   "name": "eth27",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    2038,
+    95
+   ],
+   "name": "eth28",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "reserved"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    2038,
+    359
+   ],
+   "name": "eth28",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "reserved"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    2038,
+    185
+   ],
+   "name": "eth29",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "reserved"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    2038,
+    449
+   ],
+   "name": "eth29",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "reserved"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    378,
+    185
+   ],
+   "name": "eth3",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    378,
+    449
+   ],
+   "name": "eth3",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    2149,
+    95
+   ],
+   "name": "eth30",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "Cross Connect"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    2149,
+    359
+   ],
+   "name": "eth30",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "Cross Connect"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    2149,
+    185
+   ],
+   "name": "eth31",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "Cross Connect"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    2149,
+    449
+   ],
+   "name": "eth31",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "Cross Connect"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    520,
+    95
+   ],
+   "name": "eth4",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    520,
+    359
+   ],
+   "name": "eth4",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    520,
+    185
+   ],
+   "name": "eth5",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    520,
+    449
+   ],
+   "name": "eth5",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    631,
+    95
+   ],
+   "name": "eth6",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    631,
+    359
+   ],
+   "name": "eth6",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    631,
+    185
+   ],
+   "name": "eth7",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    631,
+    449
+   ],
+   "name": "eth7",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    773,
+    95
+   ],
+   "name": "eth8",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    773,
+    359
+   ],
+   "name": "eth8",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    773,
+    185
+   ],
+   "name": "eth9",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    773,
+    449
+   ],
+   "name": "eth9",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g",
+    "200g",
+    "400g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "chassis uplink"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    350,
+    948
+   ],
+   "name": "fm0.eth1",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    350,
+    2236
+   ],
+   "name": "fm0.eth1",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    463,
+    948
+   ],
+   "name": "fm0.eth2",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    463,
+    2236
+   ],
+   "name": "fm0.eth2",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    572,
+    948
+   ],
+   "name": "fm0.eth3",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    572,
+    2236
+   ],
+   "name": "fm0.eth3",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    687,
+    948
+   ],
+   "name": "fm0.eth4",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    687,
+    2236
+   ],
+   "name": "fm0.eth4",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1149,
+    891
+   ],
+   "name": "fm0.eth5",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    1149,
+    2179
+   ],
+   "name": "fm0.eth5",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    350,
+    1438
+   ],
+   "name": "fm1.eth1",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    350,
+    2726
+   ],
+   "name": "fm1.eth1",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    463,
+    1438
+   ],
+   "name": "fm1.eth2",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    463,
+    2726
+   ],
+   "name": "fm1.eth2",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    572,
+    1438
+   ],
+   "name": "fm1.eth3",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    572,
+    2726
+   ],
+   "name": "fm1.eth3",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    687,
+    1438
+   ],
+   "name": "fm1.eth4",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    687,
+    2726
+   ],
+   "name": "fm1.eth4",
+   "port_connector": "qsfp28",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "10g",
+    "25g",
+    "40g",
+    "100g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "data",
+    "replication",
+    "management"
+   ],
+   "symbol_name": "Ethernet",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#D90368"
+  },
+  {
+   "loc": [
+    1149,
+    1381
+   ],
+   "name": "fm1.eth5",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    1149,
+    2669
+   ],
+   "name": "fm1.eth5",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    2429,
+    205
+   ],
+   "name": "mgmt",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  },
+  {
+   "loc": [
+    2429,
+    469
+   ],
+   "name": "mgmt",
+   "port_connector": "rj45",
+   "port_sfp_connector": null,
+   "port_sfp_present": false,
+   "port_sfp_speed": [],
+   "port_speeds": [
+    "1g"
+   ],
+   "port_type": "eth",
+   "services": [
+    "management"
+   ],
+   "symbol_name": "Management",
+   "symbol_shape": "triangle_up",
+   "symbol_color": "#00B2A9"
+  }
+ ]
+}

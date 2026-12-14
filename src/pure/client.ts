@@ -9,7 +9,7 @@
 import { get as idbGet, set as idbSet } from 'idb-keyval';
 import type { Face, PortDef, PureSource } from '../model/types';
 import { jsonUrl, parsePureUrl } from './url';
-import { normalizePurePorts, pureScale, type RawPureResponse } from './normalize';
+import { normalizePurePorts, pureRu, pureScale, type RawPureResponse } from './normalize';
 
 export interface PureImage {
   /** Object URL or data URL usable as an <image href>. */
@@ -142,7 +142,7 @@ export async function fetchPureDevice(input: string): Promise<PureFetchResult> {
   const [rearRes, frontRes] = await Promise.allSettled([loadFace(parsed.url, 'rear'), loadFace(parsed.url, 'front')]);
   if (rearRes.status === 'rejected') throw rearRes.reason;
   const rear = rearRes.value;
-  const ru = Number(rear.raw.config?.ru) || Math.max(1, Math.round(rear.height / 260));
+  const ru = pureRu(rear.raw.config?.ru, rear.height);
   const scale = pureScale(rear.height, ru);
   const model = String(rear.raw.config?.model_str ?? parsed.model).toLowerCase();
   const ports = normalizePurePorts(rear.raw.ports ?? [], { family: parsed.family, model, scale });
