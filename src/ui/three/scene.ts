@@ -13,6 +13,7 @@ import { cable as cableById } from '../../catalog/media';
 import { rackToWorld, type CableRoute3D, type Model3D, type RackModel3D, type TrayJoin, type Vec3 } from '../../layout3d/model3d';
 import { MM_PER_U, RACK_19_MM } from '../../model/physical';
 import { trayBaseY } from '../../model/racks';
+import { trayWalls, type TrayWall } from '../../layout3d/trayWalls';
 import type { CableTray, CategoryId, Connection, Project } from '../../model/types';
 
 export interface FaceTextures {
@@ -173,6 +174,8 @@ export function buildScene(project: Project, model: Model3D, faces: Map<string, 
   const trayMat = track(new THREE.MeshStandardMaterial({ color: 0x9da6b3, roughness: 0.55, metalness: 0.55, side: THREE.DoubleSide }));
   for (const t of model.trays) buildTray(group, t, trayMat, track, opts.showLabels);
   for (const j of model.trayJoins) buildTrayJoin(group, j, trayMat, track);
+  // Side walls along the outside of the joined tray floors, so meeting trays read as one continuous run.
+  for (const w of trayWalls(model.trays, model.trayJoins)) buildTrayWall(group, w, trayMat, track);
 
   // ---- Cables
   const hidden = new Set(opts.hiddenCategories);
@@ -345,7 +348,6 @@ function buildCabinet(
 
 /** A piece of tray between two trays that meet: a bridge across the gap (sloped if their heights differ) or a drop between crossing trays. */
 function buildTrayJoin(group: THREE.Group, j: TrayJoin, mat: THREE.Material, track: Track) {
-  const RAIL_H = 60;
   const dx = j.b.x - j.a.x;
   const dz = j.b.z - j.a.z;
   const dy = j.b.y - j.a.y;
@@ -362,11 +364,14 @@ function buildTrayJoin(group: THREE.Group, j: TrayJoin, mat: THREE.Material, tra
   const floor = new THREE.Mesh(track(new THREE.BoxGeometry(len + j.widthMm * 0.1, 4, j.widthMm)), mat);
   floor.position.y = -2;
   seg.add(floor);
-  const railGeo = track(new THREE.BoxGeometry(len, RAIL_H, 4));
-  for (const sz of [-1, 1]) {
-    const r = new THREE.Mesh(railGeo, mat);
-    r.position.set(0, RAIL_H / 2 - 4, (sz * j.widthMm) / 2);
-    seg.add(r);
+  // Level bridges get their walls with the trays they join (trayWalls); sloped pieces and drops keep their own.
+  if (Math.abs(dy) > 1) {
+    const railGeo = track(new THREE.BoxGeometry(len, TRAY_WALL_H, 4));
+    for (const sz of [-1, 1]) {
+      const r = new THREE.Mesh(railGeo, mat);
+      r.position.set(0, TRAY_WALL_H / 2 - 4, (sz * j.widthMm) / 2);
+      seg.add(r);
+    }
   }
   group.add(seg);
   // Corner plates where the piece meets each tray.
@@ -378,9 +383,22 @@ function buildTrayJoin(group: THREE.Group, j: TrayJoin, mat: THREE.Material, tra
   }
 }
 
-/** A ladder-style tray: floor plate and two side rails per segment, with corner plates. */
+/** Height of a tray's side walls. */
+const TRAY_WALL_H = 60;
+
+/** One straight piece of tray side wall. */
+function buildTrayWall(group: THREE.Group, w: TrayWall, mat: THREE.Material, track: Track) {
+  const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+  if (len < 0.5) return;
+  // A touch longer than the piece, so faceted curves close without gaps.
+  const m = new THREE.Mesh(track(new THREE.BoxGeometry(len + 2, TRAY_WALL_H, 4)), mat);
+  m.position.set((w.a.x + w.b.x) / 2, w.y + TRAY_WALL_H / 2 - 4, (w.a.y + w.b.y) / 2);
+  m.rotation.y = -Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x);
+  group.add(m);
+}
+
+/** A tray's floor plates per segment, with corner plates; its walls come from trayWalls. */
 function buildTray(group: THREE.Group, t: CableTray, mat: THREE.Material, track: Track, showName: boolean) {
-  const RAIL_H = 60;
   for (let i = 1; i < t.points.length; i++) {
     const a = t.points[i - 1]!;
     const b = t.points[i]!;
@@ -392,12 +410,6 @@ function buildTray(group: THREE.Group, t: CableTray, mat: THREE.Material, track:
     const floor = new THREE.Mesh(track(new THREE.BoxGeometry(len, 4, t.widthMm)), mat);
     floor.position.y = -2;
     seg.add(floor);
-    const railGeo = track(new THREE.BoxGeometry(len, RAIL_H, 4));
-    for (const sz of [-1, 1]) {
-      const r = new THREE.Mesh(railGeo, mat);
-      r.position.set(0, RAIL_H / 2 - 4, (sz * t.widthMm) / 2);
-      seg.add(r);
-    }
     seg.userData.trayId = t.id;
     group.add(seg);
   }
