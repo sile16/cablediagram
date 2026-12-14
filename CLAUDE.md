@@ -53,6 +53,7 @@ Data flows one way: **Project (model) → auto-cabling/validation (pure function
 - `src/cabling/`:
   - `autocable.ts` maps project + `AutoCableOptions` to connections. Connections with `auto: false` are user-owned: they are kept and their ports reserved on re-run.
   - `validate.ts` produces the errors and warnings shown in the Issues tab.
+  - `fit.ts`: which cables and optics can join two ports (cage, protocol, port speed (a breakout trunk may run below it), connector, fiber/grade, PHY agreement), for the Inspector's pickers, and `changeCable` / `changeOptic`, which keep the rest of the link working (other optic, cable, lane, breakout legs; a straight cable removes the other legs). `fit.test.ts` checks every auto-cabled choice counts as fitting.
   - `media.ts` picks default optics and cables (incl. 10GBASE-T, OSFP 400G/800G, and 100G breakouts off 400G/800G ports).
   - `lengths.ts`: standard orderable lengths per cable kind and rounding up.
 - `src/layout/`:

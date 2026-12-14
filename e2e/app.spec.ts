@@ -86,6 +86,31 @@ test('hiding a cable type removes it from the diagram', async ({ page }) => {
   await expect(page.locator('[data-conn-id]')).toHaveCount(before);
 });
 
+test('the inspector offers only compatible cables, and an optic change fixes the rest of the link', async ({ page }) => {
+  await buildRack(page);
+  await page.getByTestId('main-tab-portmap').click();
+  await page.getByTestId('portmap').locator('tbody tr').filter({ hasText: 'DATA-SW-A' }).filter({ hasText: 'LC-LC duplex OM4' }).first().click();
+  const cable = page.getByLabel('Cable', { exact: true });
+  await expect(cable).toHaveValue('lc-om4');
+  const cables = await cable.locator('option').allInnerTexts();
+  // Between 10/25G SFP ports: no 1G-only Cat6, no 50G DAC, no SAS.
+  expect(cables.some((t) => /^Cat6 |SAS|50G/.test(t))).toBe(false);
+  expect(cables).toContain('25G SFP28 DAC');
+  expect(cables.some((t) => /does not fit/.test(t))).toBe(false);
+
+  // An LR optic needs single-mode fiber: the cable and the far end follow.
+  const optic = page.getByLabel('End A optic');
+  const lr = await optic
+    .locator('optgroup[label="Changes the cable"] option')
+    .evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).find((v) => v.includes('-lr')));
+  expect(lr).toBeTruthy();
+  await optic.selectOption(lr!);
+  await expect(page.locator('.toast.info')).toContainText('Cable changed to LC-LC duplex OS2');
+  await expect(cable).toHaveValue('lc-os2');
+  await expect(page.getByLabel('End B optic')).toHaveValue(/-lr/);
+  await expect(page.getByTestId('inspector').locator('.note.error')).toHaveCount(0);
+});
+
 test('moving a port in the inspector persists and undoes', async ({ page }) => {
   await buildRack(page);
   await page.getByTestId('main-tab-portmap').click();

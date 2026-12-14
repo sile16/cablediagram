@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { CATEGORIES, category } from '../catalog/categories';
 import { catalogModel, isCableManager } from '../catalog/devices';
-import { CABLES, OPTICS, cable as cableById, formFactorFits, isPluggableCage, optic as opticById, reachLabel } from '../catalog/media';
-import { isBreakoutPair } from '../cabling/autocable';
+import { cable as cableById, isPluggableCage, optic as opticById, reachLabel } from '../catalog/media';
+import { changeCable, changeOptic, compatibleCables, opticChoices, type LinkEdit } from '../cabling/fit';
 import { formatLength } from '../cabling/lengths';
 import { cableLengths } from '../layout3d/model3d';
 import {
@@ -625,25 +625,47 @@ function PortInspector({ device, port, project }: { device: Device; port: PortDe
 
 // ---------------------------------------------------------------- connection
 
-function opticOptions(port: PortDef | undefined, current: string | null): Option<string>[] {
-  const none: Option<string> = { value: '', label: port && isPluggableCage(port.cage) ? 'None (DAC / AOC / integrated)' : 'None' };
-  if (!port || !isPluggableCage(port.cage)) {
-    const opts = [none];
-    if (current) opts.push({ value: current, label: `${OPTICS.find((o) => o.id === current)?.label ?? current} (invalid here)` });
-    return opts;
-  }
-  const fit = OPTICS.filter((o) => formFactorFits(o.formFactor, port.cage) && (port.protocol === 'passive' || o.protocol === port.protocol));
-  const opts: Option<string>[] = [none, ...fit.map((o) => ({ value: o.id, label: `${o.label} · ${o.connector}`, group: o.formFactor.toUpperCase() }))];
-  if (current && !fit.some((o) => o.id === current))
-    opts.push({ value: current, label: `${OPTICS.find((o) => o.id === current)?.label ?? current} (does not fit)`, group: 'Current' });
+const noOpticLabel = (port: PortDef | undefined) => (port && isPluggableCage(port.cage) ? 'None (DAC / AOC / integrated)' : 'None');
+
+/** Optics for one end: those that work with the cable, then those that switch to a cable they work with. */
+function opticOptions(project: Project, conn: Connection, end: 'a' | 'b', port: PortDef | undefined): Option<string>[] {
+  const cableLabel = cableById(conn.cable)?.label ?? 'this cable';
+  const label = (id: string | null) => (id ? (opticById(id) ? `${opticById(id)!.label} · ${opticById(id)!.connector}` : id) : noOpticLabel(port));
+  return opticChoices(project, conn, end).map((ch) => ({
+    value: ch.id ?? '',
+    label: ch.fit === 'broken' ? `${label(ch.id)} (does not fit)` : label(ch.id),
+    group: ch.fit === 'fits' ? `Fits ${cableLabel}` : ch.fit === 'cable' ? 'Changes the cable' : 'Current',
+  }));
+}
+
+const CABLE_GROUP = { copper: 'Copper', fiber: 'Fiber', dac: 'DAC', aoc: 'AOC', sas: 'SAS' } as const;
+
+/** Cables that can join the link's two ports; the current one is kept (marked) when it doesn't fit. */
+function cableOptions(project: Project, conn: Connection): Option<string>[] {
+  const ra = resolveEndpoint(project, conn.a);
+  const rb = resolveEndpoint(project, conn.b);
+  const list = ra && rb ? compatibleCables(ra.port, rb.port) : [];
+  const opts: Option<string>[] = list.map((c) => ({
+    value: c.id,
+    label: c.label,
+    group: c.breakoutLanes ? `Breakout (${CABLE_GROUP[c.kind]})` : CABLE_GROUP[c.kind],
+  }));
+  if (!list.some((c) => c.id === conn.cable))
+    opts.unshift({ value: conn.cable, label: `${cableById(conn.cable)?.label ?? conn.cable} (does not fit)`, group: 'Current' });
   return opts;
 }
 
-const CABLE_OPTIONS: Option<string>[] = CABLES.map((c) => ({
-  value: c.id,
-  label: c.label,
-  group: { copper: 'Copper', fiber: 'Fiber', dac: 'DAC', aoc: 'AOC', sas: 'SAS' }[c.kind],
-}));
+/** Apply a link edit from fit.ts and say what else it changed. */
+function editLink(edit: (p: Project) => LinkEdit): void {
+  let r: LinkEdit = { removed: 0 };
+  const s = store.getState();
+  s.commit((p) => void (r = edit(p)));
+  const said = [
+    r.cableChanged ? `Cable changed to ${cableById(r.cableChanged)?.label ?? r.cableChanged} to suit the optic.` : '',
+    r.removed ? `Removed ${r.removed} other breakout leg${r.removed === 1 ? '' : 's'} on that port.` : '',
+  ].filter(Boolean);
+  if (said.length) s.toast('info', said.join(' '));
+}
 
 /** Apply a change to a connection and, for breakouts, keep sibling legs on the same trunk in sync. */
 function updateConn(id: string, mutate: (c: Connection, p: Project) => void, syncTrunk?: (sibling: Connection, source: Connection) => void) {
@@ -725,14 +747,8 @@ function EndEditor({ conn, end, project }: { conn: Connection; end: 'a' | 'b'; p
         <Select
           ariaLabel={`End ${end} optic`}
           value={ep.optic ?? ''}
-          onChange={(v) =>
-            updateConn(
-              conn.id,
-              (c) => void (c[end] = { ...c[end], optic: v || null }),
-              isTrunk ? (sib, src) => void (sib[sib.a.lane !== undefined ? 'a' : 'b'].optic = src[end].optic) : undefined,
-            )
-          }
-          options={opticOptions(port, ep.optic)}
+          onChange={(v) => editLink((p) => changeOptic(p, conn.id, end, v || null))}
+          options={opticOptions(project, conn, end, port)}
         />
       </Field>
       {cb?.breakoutLanes && isTrunk && (
@@ -781,28 +797,8 @@ function ConnectionInspector({ conn, project }: { conn: Connection; project: Pro
         <Select
           ariaLabel="Cable"
           value={conn.cable}
-          onChange={(cable) =>
-            updateConn(
-              conn.id,
-              (x, p) => {
-                const nb = cableById(cable);
-                x.cable = cable;
-                if (nb?.breakoutLanes && x.a.lane === undefined && x.b.lane === undefined) {
-                  // Put the lane on the QSFP-family end.
-                  const rb = resolveEndpoint(p, x.b);
-                  const ra = resolveEndpoint(p, x.a);
-                  const end = ra && rb && isBreakoutPair(ra.port, rb.port) ? 'b' : 'a';
-                  x[end] = { ...x[end], lane: 1 };
-                }
-                if (!nb?.breakoutLanes) {
-                  delete x.a.lane;
-                  delete x.b.lane;
-                }
-              },
-              trunkEnd ? (sib) => void (sib.cable = cable) : undefined,
-            )
-          }
-          options={CABLE_OPTIONS}
+          onChange={(cable) => editLink((p) => changeCable(p, conn.id, cable))}
+          options={cableOptions(project, conn)}
         />
       </Field>
       <div className="row">
