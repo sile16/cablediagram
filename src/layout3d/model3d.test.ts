@@ -51,6 +51,20 @@ describe('computeModel3D', () => {
     expect(m.ports.get(key3d(sw.id, first.id))!.pos.x).toBeGreaterThan(p.racks[0]!.x);
   });
 
+  it('puts XFM ports on the XFMs’ shallower rear panel, chassis ports on the chassis’', () => {
+    const p = standardProject('fb-s200r2-xfm', { dataModel: 'eth-32x100g' });
+    const fb = p.devices.find((d) => d.kind === 'pure')!;
+    const m = computeModel3D(p);
+    const box = m.boxes.get(fb.id)!;
+    expect(box.sections).toHaveLength(2);
+    expect(box.z1 - box.z0).toBe(813);
+    const zOf = (id: string) => m.ports.get(key3d(fb.id, id))!.pos;
+    const xfm = zOf('xfm0.eth20');
+    const fiom = zOf('fm0.eth1');
+    // Rear panels 658 mm and 813 mm behind the front rail (the rack isn't rotated, so world z grows with depth).
+    expect(Math.abs(Math.abs(fiom.z - xfm.z) - (813 - 658))).toBeLessThan(1e-6);
+  });
+
   it('places devices at their rack units on the right rails', () => {
     const p = standardProject();
     const m = computeModel3D(p);

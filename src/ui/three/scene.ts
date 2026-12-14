@@ -145,16 +145,20 @@ export function buildScene(project: Project, model: Model3D, faces: Map<string, 
     for (const d of devicesByRack.get(rm.rack.id) ?? []) {
       const box = model.boxes.get(d.id)!;
       const w = box.x1 - box.x0;
-      const h = box.y1 - box.y0;
-      const depth = box.z1 - box.z0;
-      const geo = track(new THREE.BoxGeometry(w, h - 0.6, depth));
       const tex = faces.get(d.id) ?? {};
       // BoxGeometry material order: +x, -x, +y, -y, +z (front), -z (rear).
       const m = [mats.side, mats.side, mats.side, mats.side, faceMaterial(tex.front, 0x2b2f36), faceMaterial(tex.rear, 0x2b2f36)];
-      const mesh = new THREE.Mesh(geo, m);
-      mesh.position.set(0, (box.y0 + box.y1) / 2, -(box.z0 + box.z1) / 2);
-      mesh.userData.deviceId = d.id;
-      rg.add(mesh);
+      // A device with sections of different depth (FlashBlade XFMs over the chassis) is one box per section, each
+      // showing its slice of the faceplate images.
+      for (const part of box.sections ?? [box]) {
+        const h = part.y1 - part.y0;
+        const geo = track(new THREE.BoxGeometry(w, h - 0.6, part.z1 - part.z0));
+        if (box.sections) sliceFaceUvs(geo, (part.y0 - box.y0) / (box.y1 - box.y0), (part.y1 - box.y0) / (box.y1 - box.y0));
+        const mesh = new THREE.Mesh(geo, m);
+        mesh.position.set(0, (part.y0 + part.y1) / 2, -(part.z0 + part.z1) / 2);
+        mesh.userData.deviceId = d.id;
+        rg.add(mesh);
+      }
       if (opts.showLabels) {
         const sprite = labelSprite(d.name, track, 26, 'rgba(255,255,255,0.92)');
         sprite.center.set(1, 0.5);
@@ -426,4 +430,12 @@ function cableMesh(r: CableRoute3D, conn: Connection, track: Track): THREE.Mesh 
   mesh.userData.connId = conn.id;
   mesh.userData.baseColor = category(conn.category).color;
   return mesh;
+}
+
+/** Map a box's front and rear faces to the band [v0, v1] (0 = bottom, 1 = top) of their textures. */
+function sliceFaceUvs(geo: THREE.BoxGeometry, v0: number, v1: number): void {
+  const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+  // Faces are 4 vertices each, in material order; front (+z) and rear (-z) are the 5th and 6th.
+  for (let i = 16; i < 24; i++) uv.setY(i, v0 + uv.getY(i) * (v1 - v0));
+  uv.needsUpdate = true;
 }

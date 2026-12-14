@@ -31,7 +31,7 @@
 import { isCableManager } from '../catalog/devices';
 import { cable as cableById } from '../catalog/media';
 import { maxLengthM, orderLength } from '../cabling/lengths';
-import { MM_PER_U, RACK_19_MM, SERVICE_LOOP_M, deviceDepthMm, deviceMount, rackDims, slidesOut, type RackDims } from '../model/physical';
+import { MM_PER_U, RACK_19_MM, SERVICE_LOOP_M, depthSections, deviceMount, rackDims, slidesOut, type RackDims } from '../model/physical';
 import { rackOf, trayBaseY, trayInUse } from '../model/racks';
 import {
   RACK_WIDTH,
@@ -60,9 +60,11 @@ export interface Box3D {
   x1: number;
   y0: number;
   y1: number;
-  /** Front and rear face planes. */
+  /** Front and rear face planes (of the deepest section). */
   z0: number;
   z1: number;
+  /** Bands of different depth, top to bottom, when the device has more than one (a FlashBlade with XFMs). */
+  sections?: { y0: number; y1: number; z0: number; z1: number }[];
 }
 
 export interface Port3D {
@@ -153,12 +155,26 @@ export const TRAY_JOIN_MM = 600;
 export const key3d = (deviceId: string, portId: string) => `${deviceId}::${portId}`;
 
 export function deviceBox(d: Device, dims: RackDims): Box3D {
-  const depth = deviceDepthMm(d);
   const mount = deviceMount(d);
   // A horizontal cable manager's fingers stand out from the rails it is fixed to; equipment reaches back from them.
-  const z0 = isCableManager(d) ? (mount === 'front' ? -depth : dims.railDepthMm) : mount === 'front' ? 0 : dims.railDepthMm - depth;
+  const zRange = (depth: number) => {
+    const z0 = isCableManager(d) ? (mount === 'front' ? -depth : dims.railDepthMm) : mount === 'front' ? 0 : dims.railDepthMm - depth;
+    return { z0, z1: z0 + depth };
+  };
   const y0 = (d.ru - 1) * MM_PER_U;
-  return { deviceId: d.id, rackId: d.rackId, x0: 0, x1: RACK_19_MM, y0, y1: y0 + d.heightRu * MM_PER_U, z0, z1: z0 + depth };
+  const y1 = y0 + d.heightRu * MM_PER_U;
+  const parts = depthSections(d, RU_HEIGHT);
+  const deepest = zRange(Math.max(...parts.map((p) => p.depthMm)));
+  const box: Box3D = { deviceId: d.id, rackId: d.rackId, x0: 0, x1: RACK_19_MM, y0, y1, ...deepest };
+  if (parts.length > 1) {
+    box.sections = parts.map((p) => ({ y1: y1 - p.topRu * MM_PER_U, y0: y1 - (p.topRu + p.heightRu) * MM_PER_U, ...zRange(p.depthMm) }));
+  }
+  return box;
+}
+
+/** The front and rear planes at height y of a device (its section there, if it has several). */
+export function facesAt(box: Box3D, y: number): { z0: number; z1: number } {
+  return box.sections?.find((s) => y >= s.y0 - 1e-6 && y <= s.y1 + 1e-6) ?? box;
 }
 
 /** Port position on its face, rack-local. Rear images are drawn as seen from behind, so x is mirrored. */
@@ -166,7 +182,8 @@ export function portPosition(d: Device, p: PortDef, box: Box3D): Vec3 {
   const xImg = ((RACK_WIDTH - d.width) / 2 + p.x) * SX;
   const x = d.portsFace === 'rear' ? RACK_19_MM - xImg : xImg;
   const y = box.y1 - p.y * SY;
-  const z = d.portsFace === 'rear' ? box.z1 : box.z0;
+  const f = facesAt(box, y);
+  const z = d.portsFace === 'rear' ? f.z1 : f.z0;
   return { x, y, z };
 }
 

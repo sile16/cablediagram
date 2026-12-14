@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { RACK_MODELS } from '../catalog/racks';
-import type { Rack } from './types';
-import { MM_PER_U, detachCabinetModel, dropInvalidRailOverrides, rackDims, railDepthRange } from './physical';
+import { RU_HEIGHT, type Rack } from './types';
+import { pureFromFixture } from '../test/helpers';
+import { MM_PER_U, PURE_DEPTH_MM, depthSections, detachCabinetModel, dropInvalidRailOverrides, pureChassisDepthMm, rackDims, railDepthRange } from './physical';
 
 describe('rackDims', () => {
   it('uses generic defaults without a model or overrides', () => {
@@ -76,5 +77,27 @@ describe('rail overrides', () => {
     expect(r.model).toBeUndefined();
     const after = rackDims(r);
     for (const k of ['widthMm', 'depthMm', 'railDepthMm', 'frontSetbackMm'] as const) expect(after[k]).toBe(before[k]);
+  });
+});
+
+describe('Pure depths', () => {
+  it('uses the chassis depth from each technical specification', () => {
+    expect(pureChassisDepthMm('fa-x70r4')).toBe(755);
+    expect(pureChassisDepthMm('fa-c50r4')).toBe(755);
+    expect(pureChassisDepthMm('fa-xl170r5')).toBe(754);
+    expect(pureChassisDepthMm('fb-s200r2')).toBe(813);
+    expect(pureChassisDepthMm('fb-e')).toBe(813);
+  });
+
+  it('gives a FlashBlade drawn with its XFMs an XFM-deep band over the chassis', () => {
+    const fb = pureFromFixture('fb-s200r2-xfm', 'FB', 10);
+    expect(depthSections(fb, RU_HEIGHT)).toEqual([
+      { topRu: 0, heightRu: 2, depthMm: PURE_DEPTH_MM.xfm },
+      { topRu: 2, heightRu: 5, depthMm: PURE_DEPTH_MM.fbS },
+    ]);
+    expect(depthSections(pureFromFixture('fb-s200r2-xfm-2ch', 'FB', 10), RU_HEIGHT).map((s) => s.heightRu)).toEqual([2, 10]);
+    // A depth the user set covers the whole device.
+    expect(depthSections({ ...fb, depthMm: 700 }, RU_HEIGHT)).toEqual([{ topRu: 0, heightRu: 7, depthMm: 700 }]);
+    expect(depthSections(pureFromFixture('fa-x70r4-fc', 'FA', 10), RU_HEIGHT)).toEqual([{ topRu: 0, heightRu: 3, depthMm: 755 }]);
   });
 });

@@ -124,9 +124,57 @@ export function dropInvalidRailOverrides(r: Rack): void {
   if (r.railDepthMm !== undefined && (r.railDepthMm < range.min || r.railDepthMm > range.max)) delete r.railDepthMm;
 }
 
+/**
+ * Pure Storage chassis depths, rack-mount surface (front rail) to rear panel, from the technical specifications:
+ *  - FlashArray//X R2–R5 (and the //C and //E, same 3U chassis): 755 mm (//XR2, //XR3 Technical Specifications, Table 2;
+ *    the //XR4 HW FAQ says Chassis Gen2 dimensions are unchanged).
+ *  - FlashArray//XL and the DirectFlash Shelf: 29.7 in. = 754 mm (FlashArray//XL R5 data sheet).
+ *  - FlashBlade//S (and //E, same 5U chassis): 81.3 cm (FlashBlade//S Technical Specifications 50-0028-04, Table 2.1).
+ *  - XFM-8400: 65.8 cm (same document, Table 3.1), so a pair of XFMs is shallower than the chassis below.
+ *  - First-generation FlashBlade: 76.9 cm (FlashBlade Technical Specifications 40-0124-05, Table 1).
+ */
+export const PURE_DEPTH_MM = { faX: 755, faXL: 754, fbS: 813, fb: 769, xfm: 658, other: 760 } as const;
+
+/** Chassis depth of a Pure model id (purerackdiagram's model, e.g. "fa-xl170r5", "fb-s200r2"). */
+export function pureChassisDepthMm(model: string): number {
+  const m = model.toLowerCase();
+  if (m.startsWith('fa-xl')) return PURE_DEPTH_MM.faXL;
+  if (m.startsWith('fa-')) return PURE_DEPTH_MM.faX;
+  if (m.startsWith('fb-s') || m.startsWith('fb-e')) return PURE_DEPTH_MM.fbS;
+  if (m === 'fb' || m.startsWith('fb-1')) return PURE_DEPTH_MM.fb;
+  return PURE_DEPTH_MM.other;
+}
+
+/** A band of a device's rack units with its own depth (rack units counted from the top of the device). */
+export interface DepthSection {
+  topRu: number;
+  heightRu: number;
+  depthMm: number;
+}
+
+/**
+ * Depth sections of a device, top to bottom. One section unless it's a FlashBlade whose purerackdiagram drawing
+ * includes its XFMs: those rows are XFM-deep, the chassis rows chassis-deep. A depth the user set covers the whole device.
+ */
+export function depthSections(d: Device, ruHeight: number): DepthSection[] {
+  const depth = deviceDepthMm(d);
+  if (d.kind !== 'pure' || (d.depthMm && d.depthMm > 0)) return [{ topRu: 0, heightRu: d.heightRu, depthMm: depth }];
+  const xfmRows = new Set<number>();
+  for (const p of d.ports) if (/^xfm\d+$/.test(p.group ?? '')) xfmRows.add(Math.floor(p.y / ruHeight));
+  if (!xfmRows.size) return [{ topRu: 0, heightRu: d.heightRu, depthMm: depth }];
+  const out: DepthSection[] = [];
+  for (let r = 0; r < d.heightRu; r++) {
+    const rowDepth = xfmRows.has(r) ? PURE_DEPTH_MM.xfm : depth;
+    const last = out[out.length - 1];
+    if (last && last.depthMm === rowDepth) last.heightRu++;
+    else out.push({ topRu: r, heightRu: 1, depthMm: rowDepth });
+  }
+  return out;
+}
+
 /** Typical chassis depth by device kind / role. */
-export function defaultDepthMm(d: Pick<Device, 'kind' | 'role' | 'heightRu'>): number {
-  if (d.kind === 'pure') return 760;
+export function defaultDepthMm(d: Pick<Device, 'kind' | 'role' | 'heightRu'> & Partial<Pick<Device, 'model'>>): number {
+  if (d.kind === 'pure') return pureChassisDepthMm(d.model ?? '');
   switch (d.role) {
     case 'mgmt':
       return 300;
