@@ -11,6 +11,8 @@ import {
   DEFAULT_VIEW,
   PROJECT_VERSION,
   RACK_WIDTH,
+  ROUTING_STYLES,
+  type ViewSettings,
   type CableTray,
   type Connection,
   type Device,
@@ -28,6 +30,13 @@ export const FILE_EXTENSION = '.cablediagram.json';
 export class ProjectFormatError extends Error {}
 
 /** Validate an unknown value into a Project. Throws ProjectFormatError. */
+function parseView(raw: unknown): ViewSettings {
+  const view: ViewSettings = { ...DEFAULT_VIEW, ...(raw && typeof raw === 'object' ? (raw as Partial<ViewSettings>) : {}) };
+  // Styles that no longer exist (square, straight) open as the default.
+  if (!ROUTING_STYLES.includes(view.routing)) view.routing = DEFAULT_VIEW.routing;
+  return view;
+}
+
 export function parseProject(value: unknown): Project {
   if (!value || typeof value !== 'object') throw new ProjectFormatError('The file is not a cable diagram project.');
   const v = value as Partial<Project> & { version?: unknown };
@@ -56,7 +65,7 @@ export function parseProject(value: unknown): Project {
     trays: Array.isArray(v.trays) ? v.trays.map(parseTray).filter((t): t is CableTray => !!t) : [],
     devices,
     connections,
-    view: { ...DEFAULT_VIEW, ...(v.view ?? {}) },
+    view: parseView(v.view),
     autoOptions: { ...DEFAULT_AUTO_OPTIONS, ...(v.autoOptions ?? {}) },
     updatedAt: typeof v.updatedAt === 'string' ? v.updatedAt : new Date().toISOString(),
   };

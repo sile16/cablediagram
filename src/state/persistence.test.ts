@@ -6,6 +6,17 @@ import { parseProject, ProjectFormatError, serializeProject } from './persistenc
 const saved = () => JSON.parse(serializeProject(emptyProject()));
 
 describe('parseProject', () => {
+  it('opens routing styles that no longer exist as the default', () => {
+    for (const routing of ['orthogonal', 'straight', 42]) {
+      const p = JSON.parse(serializeProject(emptyProject()));
+      p.view.routing = routing;
+      expect(parseProject(p).view.routing).toBe('rounded');
+    }
+    const curvy = JSON.parse(serializeProject(emptyProject()));
+    curvy.view.routing = 'curvy';
+    expect(parseProject(curvy).view.routing).toBe('curvy');
+  });
+
   it('round-trips a saved project', () => {
     const p = emptyProject();
     expect(parseProject(JSON.parse(serializeProject(p)))).toEqual(p);

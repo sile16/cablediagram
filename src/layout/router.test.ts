@@ -83,7 +83,7 @@ describe('computeScene', () => {
     p.view.hiddenCategories = ['fc'];
     const fcCount = p.connections.filter((c) => c.category === 'fc').length;
     expect(computeScene(p).routes).toHaveLength(p.connections.length - fcCount);
-    for (const s of ['orthogonal', 'rounded', 'curvy', 'straight'] as RoutingStyle[]) {
+    for (const s of ['rounded', 'curvy'] as RoutingStyle[]) {
       p.view.routing = s;
       const r = computeScene(p).routes;
       expect(r.every((x) => !x.d.includes('NaN'))).toBe(true);

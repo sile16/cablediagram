@@ -17,7 +17,7 @@ Build a cabled diagram of a data-center rack in a few clicks. Pure Storage Flash
 - **Re-run auto-cabling** at any time. Cables you edited or drew are kept.
 - **View**:
   - Rear and front of the rack.
-  - Square, rounded, curvy or straight routing.
+  - Rounded or curvy routing.
   - Show or hide each cable type.
   - Hovering over a cable highlights it.
 - **Switch catalog**: generic port layouts covering Arista and Cisco switches shipped since 2022 (1G management, 10GBASE-T, 25G/100G leaf, 100G/400G/800G QSFP28, QSFP-DD and OSFP spine), Cisco MDS / Brocade FC, and LC, MPO and RJ45 patch panels. Pick a layout, then its speed or size; example vendor models are shown.

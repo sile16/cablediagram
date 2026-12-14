@@ -284,11 +284,6 @@ function laneYZeroGap(
 
 function pathD(points: Pt[], style: RoutingStyle, ends: { a: EndInfo; b?: EndInfo }): string {
   const f = (n: number) => Math.round(n * 10) / 10;
-  if (style === 'straight') {
-    const p0 = points[0]!;
-    const p1 = points[points.length - 1]!;
-    return `M${f(p0.x)},${f(p0.y)} L${f(p1.x)},${f(p1.y)}`;
-  }
   if (style === 'curvy') {
     const p0 = points[0]!;
     const p1 = points[points.length - 1]!;
@@ -309,7 +304,8 @@ function pathD(points: Pt[], style: RoutingStyle, ends: { a: EndInfo; b?: EndInf
     const s = Math.sign(dy);
     return `M${f(p0.x)},${f(p0.y)} C${f(p0.x)},${f(p0.y + s * k)} ${f(p1.x)},${f(p1.y - s * k)} ${f(p1.x)},${f(p1.y)}`;
   }
-  if (style === 'rounded') {
+  // Rounded: the lane path with its corners rounded off.
+  {
     let d = `M${f(points[0]!.x)},${f(points[0]!.y)}`;
     for (let i = 1; i < points.length - 1; i++) {
       const prev = points[i - 1]!;
@@ -329,7 +325,6 @@ function pathD(points: Pt[], style: RoutingStyle, ends: { a: EndInfo; b?: EndInf
     const last = points[points.length - 1]!;
     return `${d} L${f(last.x)},${f(last.y)}`;
   }
-  return points.map((p, i) => `${i ? 'L' : 'M'}${f(p.x)},${f(p.y)}`).join(' ');
 }
 
 function dedupePoints(points: Pt[]): Pt[] {

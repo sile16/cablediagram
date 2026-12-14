@@ -59,7 +59,7 @@ const DAMAGED = 'The share link is incomplete or damaged. Ask for a new link, or
 // Frozen bases for this format: never change these, bump FORMAT instead.
 const VIEW_BASE: Record<string, unknown> = {
   face: 'rear',
-  routing: 'orthogonal',
+  routing: 'rounded',
   cableChannels: false,
   collapseEmpty: true,
   hiddenCategories: [],

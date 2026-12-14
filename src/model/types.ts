@@ -130,7 +130,8 @@ export interface Connection {
   notes?: string;
 }
 
-export type RoutingStyle = 'orthogonal' | 'rounded' | 'curvy' | 'straight';
+export type RoutingStyle = 'rounded' | 'curvy';
+export const ROUTING_STYLES: RoutingStyle[] = ['rounded', 'curvy'];
 
 export interface ViewSettings {
   face: Face;
@@ -248,7 +249,7 @@ export const DEFAULT_AUTO_OPTIONS: AutoCableOptions = {
 
 export const DEFAULT_VIEW: ViewSettings = {
   face: 'rear',
-  routing: 'orthogonal',
+  routing: 'rounded',
   cableChannels: false,
   collapseEmpty: true,
   hiddenCategories: [],
