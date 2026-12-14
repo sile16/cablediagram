@@ -237,6 +237,37 @@ describe('cable dressing', () => {
     expect(runs.some((r) => Math.abs(r.z - rm.postZ.rear) < 1e-6)).toBe(true);
   });
 
+  it('jumps short links within a device directly, but dresses links to a device just above through the side', () => {
+    const p = standardProject('fb-s200r2-xfm', { dataModel: 'eth-32x100g' });
+    // No FC switches: the FlashBlade's XFMs sit right under DATA-SW-B.
+    p.devices = p.devices.filter((d) => d.role !== 'fc');
+    const sw = p.devices.find((d) => d.name === 'DATA-SW-B')!;
+    const fb = p.devices.find((d) => d.kind === 'pure')!;
+    fb.ru = sw.ru - fb.heightRu;
+    p.connections = autoCable(p).connections;
+    const m = computeModel3D(p);
+    const route = (c: Connection) => m.routes.find((r) => r.connId === c.id)!;
+    const ends = (c: Connection) => [m.ports.get(key3d(c.a.deviceId, c.a.portId))!.pos, m.ports.get(key3d(c.b.deviceId, c.b.portId))!.pos];
+    /** How far the route strays sideways beyond its two ports. */
+    const sideways = (c: Connection) => {
+      const [a, b] = ends(c);
+      const xs = route(c).points.map((pt) => pt.x);
+      return Math.max(Math.min(a!.x, b!.x) - Math.min(...xs), Math.max(...xs) - Math.max(a!.x, b!.x));
+    };
+    const isl = p.connections.filter((c) => c.a.portId.endsWith('eth30') || c.a.portId.endsWith('eth31'));
+    expect(isl).toHaveLength(2);
+    for (const c of isl) expect(sideways(c)).toBeLessThan(1); // out, across, in
+    const toSwitchB = p.connections.filter((c) => c.category === 'eth' && c.b.deviceId === sw.id);
+    expect(toSwitchB.length).toBeGreaterThan(0);
+    for (const c of toSwitchB) {
+      const [a, b] = ends(c);
+      expect(Math.abs(a!.y - b!.y)).toBeLessThan(3 * MM_PER_U);
+      // Out to a side manager beside the rails and back.
+      const edge = Math.min(Math.min(a!.x, b!.x), RACK_19_MM - Math.max(a!.x, b!.x));
+      expect(sideways(c)).toBeGreaterThanOrEqual(edge);
+    }
+  });
+
   it('dresses a switch’s cables through a horizontal cable manager next to it', () => {
     const p = standardProject();
     const a = p.devices.find((d) => d.name === 'DATA-SW-A')!;

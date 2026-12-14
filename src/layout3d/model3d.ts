@@ -15,8 +15,8 @@
  * into it and runs sideways inside it) to the post on the nearer side of the
  * rack. There it travels up or down the vertical cable manager mounted beside
  * the post (and along the side of the rack when the two ends are on different
- * faces), then comes back in to the other port. Short hops between nearby
- * ports on the same face go direct, or through the horizontal manager they share. Between racks, a cable goes up the manager and out of the
+ * faces), then comes back in to the other port. Short jumpers between nearby
+ * ports of one device on the same face go direct, or through the horizontal manager they share. Between racks, a cable goes up the manager and out of the
  * roof, up to the nearest cable tray, along the trays (shortest path), and down
  * into the other rack the same way. Without a tray it runs straight over the
  * top, which Issues flags. With `cableRoute: 'underfloor'` cables between racks
@@ -137,7 +137,7 @@ const EXIT_MM = 45;
 const LANE_MM = 7;
 /** Vertical cable managers sit this far outside the rack posts. */
 const POST_MM = 40;
-/** Ports this close vertically on the same face are cabled directly, not via the side managers. */
+/** Jumpers between ports of one device this close vertically on the same face are cabled directly, not via the side managers. */
 const DIRECT_DY_MM = 3 * MM_PER_U;
 /** Cables leave a rack this far above the top of the 19" opening (through the roof). */
 const ROOF_MM = 70;
@@ -647,8 +647,9 @@ export function computeModel3D(project: Model3DInput): Model3D {
         const my = (ma.y0 + ma.y1) / 2;
         const mz = (ma.z0 + ma.z1) / 2;
         local = [la, a1, { x: a1.x, y: my, z: a1.z }, { x: a1.x, y: my, z: mz }, { x: b1.x, y: my, z: mz }, { x: b1.x, y: my, z: b1.z }, b1, lb];
-      } else if (!ma && !mb && pa.face === pb.face && Math.abs(la.y - lb.y) <= DIRECT_DY_MM) {
-        // Short hop on the same face: out, across, in.
+      } else if (!ma && !mb && pa.deviceId === pb.deviceId && pa.face === pb.face && Math.abs(la.y - lb.y) <= DIRECT_DY_MM) {
+        // Short jumper within one device (XFM ISLs, shelf cables): out, across, in. Links between devices are dressed
+        // through the side managers however close the ports are.
         local = [la, a1, { x: b1.x, y: a1.y, z: a1.z }, b1, lb];
       } else {
         const lane = takeLane(rm, side);
