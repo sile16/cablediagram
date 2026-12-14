@@ -5,7 +5,11 @@
  * into the cable channel (gap) above or below its device, runs horizontally to a
  * vertical cable manager (gutter) at the left or right of the rack, travels
  * vertically, and enters the other device's channel. Links between two devices
- * that share a channel stay inside that channel.
+ * that share a channel stay inside that channel. A jumper between two ports of
+ * one tall device (FlashBlade FIOM -> XFM, FlashArray chassis -> shelf) more
+ * than 3U apart, or leaving through opposite edges, instead runs sideways from the port to the
+ * gutter, along it, and back in ("side" routes), rather than looping around the
+ * whole device.
  *
  * With several racks, each rack is laid out and routed on its own, then the
  * racks are placed left to right (as seen from the chosen face). A cable to
@@ -21,7 +25,7 @@
  */
 
 import { racksInElevationOrder, rackOf } from '../model/racks';
-import type { Connection, Device, PortDef, Project, Rack, RoutingStyle, ViewSettings } from '../model/types';
+import { RU_HEIGHT, type Connection, type Device, type PortDef, type Project, type Rack, type RoutingStyle, type ViewSettings } from '../model/types';
 import { GAP_PAD, GUTTER_PAD, LANE_SPACING, RAIL_WIDTH, computeGeometry, type DeviceBox, type RackGeometry } from './geometry';
 
 export interface Pt {
@@ -88,13 +92,29 @@ interface Plan {
   a: EndInfo;
   b?: EndInfo;
   hiddenEnd?: 'a' | 'b';
-  /** 'exit': the cable leaves for another rack (a = the local end, which is `localEnd` of the connection). */
-  kind: 'channel' | 'gutter' | 'stub' | 'exit';
+  /**
+   * 'exit': the cable leaves for another rack (a = the local end, which is `localEnd` of the connection).
+   * 'side': a jumper within one device, sideways from each port to the gutter (with a small vertical jog `jogA` / `jogB`
+   * so cables from ports in one row don't overlap).
+   */
+  kind: 'channel' | 'gutter' | 'stub' | 'exit' | 'side';
   localEnd?: 'a' | 'b';
   side: Side;
   segs: Seg[];
   gutterLane: number;
+  jogA?: number;
+  jogB?: number;
+  /** Vertical extent in gap units (fractional inside the device), for gutter lanes of 'side' routes. */
+  span?: { lo: number; hi: number };
 }
+
+/** Jumpers within one device further apart than this go sideways via the gutter (short ones, like XFM ISLs, hop directly). */
+const SIDE_MIN_DY = 3 * RU_HEIGHT;
+/** ... and so do jumpers with a port further than this from the edge it would leave through. */
+const SIDE_MAX_EDGE = 2 * RU_HEIGHT;
+
+/** Vertical step between side routes leaving ports in one row. */
+const SIDE_JOG = 10;
 
 /**
  * Where a port's cable leaves its device. 1U devices use the nearer edge. Taller
@@ -188,6 +208,16 @@ function planRoutes(
       const b = endInfo(geo, db, pb, ya);
       if (!a || !b) continue;
       const side: Side = (a.pt.x + b.pt.x) / 2 < center ? 'left' : 'right';
+      const box = geo.boxes.get(da.id)!;
+      /** How far a port is from the device edge its cable would leave through. */
+      const toEdge = (e: EndInfo) => (e.gap === box.slot ? e.pt.y - box.y : box.y + box.h - e.pt.y);
+      if (da === db && (a.gap !== b.gap || Math.abs(a.pt.y - b.pt.y) > SIDE_MIN_DY || Math.max(toEdge(a), toEdge(b)) > SIDE_MAX_EDGE)) {
+        // Jumper within one device that isn't a short hop at its edge: sideways to the gutter, not around or across the device.
+        const g = (y: number) => box.slot + (y - box.y) / Math.max(1, box.h);
+        const [lo, hi] = [g(Math.min(a.pt.y, b.pt.y)), g(Math.max(a.pt.y, b.pt.y))];
+        plans.push({ conn, a, b, kind: 'side', side, segs: [], gutterLane: 0, span: { lo, hi } });
+        continue;
+      }
       plans.push({ conn, a, b, kind: a.gap === b.gap ? 'channel' : 'gutter', side, segs: [], gutterLane: 0 });
     } else {
       // Pass-through: draw the visible end out to the gutter with a terminal marker.
@@ -202,6 +232,7 @@ function planRoutes(
   // --- channel segments
   const gutterX = (side: Side) => (side === 'left' ? geo.rackLeft - RAIL_WIDTH : geo.rackRight + RAIL_WIDTH);
   for (const p of plans) {
+    if (p.kind === 'side') continue;
     if (p.kind === 'channel') {
       const b = p.b!;
       const x1 = Math.min(p.a.pt.x, b.pt.x);
@@ -236,13 +267,35 @@ function planRoutes(
     gapLanes[gap] = counts.above + counts.mid + counts.below;
   }
 
+  // --- side-route jogs: ports in one row step off by rank, nearest the gutter first, so their runs never overlap
+  {
+    const rows = new Map<string, { p: Plan; end: 'a' | 'b'; dist: number }[]>();
+    for (const p of plans) {
+      if (p.kind !== 'side') continue;
+      for (const end of ['a', 'b'] as const) {
+        const pt = (end === 'a' ? p.a : p.b!).pt;
+        const key = `${p.side}:${Math.round(pt.y)}`;
+        rows.set(key, [...(rows.get(key) ?? []), { p, end, dist: Math.abs(gutterX(p.side) - pt.x) }]);
+      }
+    }
+    for (const row of rows.values()) {
+      row.sort((x, y) => x.dist - y.dist);
+      row.forEach(({ p, end }, rank) => {
+        const [self, other] = end === 'a' ? [p.a, p.b!] : [p.b!, p.a];
+        const jog = Math.sign(other.pt.y - self.pt.y) * rank * SIDE_JOG;
+        if (end === 'a') p.jogA = jog;
+        else p.jogB = jog;
+      });
+    }
+  }
+
   // --- gutter lanes per side, by vertical span (gap index span is stable across passes)
   for (const side of ['left', 'right'] as const) {
     const items = plans
       .filter((p) => p.side === side && p.kind !== 'channel')
       .map((p) => {
-        const lo = p.kind === 'exit' ? -1 : p.kind === 'stub' ? p.a.gap : Math.min(p.a.gap, p.b!.gap);
-        const hi = p.kind === 'exit' || p.kind === 'stub' ? p.a.gap + 0.5 : Math.max(p.a.gap, p.b!.gap);
+        const lo = p.span ? p.span.lo : p.kind === 'exit' ? -1 : p.kind === 'stub' ? p.a.gap : Math.min(p.a.gap, p.b!.gap);
+        const hi = p.span ? p.span.hi : p.kind === 'exit' || p.kind === 'stub' ? p.a.gap + 0.5 : Math.max(p.a.gap, p.b!.gap);
         return { p, lo, hi, span: hi - lo };
       })
       .sort((x, y) => x.span - y.span || x.lo - y.lo);
@@ -381,7 +434,12 @@ function buildRoutes(
       });
       continue;
     }
-    if (p.kind === 'channel') {
+    if (p.kind === 'side') {
+      const gx = gutterX(p.side, p.gutterLane);
+      const ya = p.a.pt.y + (p.jogA ?? 0);
+      const yb = p.b!.pt.y + (p.jogB ?? 0);
+      points = [p.a.pt, { x: p.a.pt.x, y: ya }, { x: gx, y: ya }, { x: gx, y: yb }, { x: p.b!.pt.x, y: yb }, p.b!.pt];
+    } else if (p.kind === 'channel') {
       const y = yFor(p.segs[0]!);
       points = [p.a.pt, { x: p.a.pt.x, y }, { x: p.b!.pt.x, y }, p.b!.pt];
     } else if (p.kind === 'gutter') {

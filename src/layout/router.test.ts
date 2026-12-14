@@ -49,6 +49,29 @@ describe('computeScene', () => {
     }
   });
 
+  it('runs FlashBlade FIOM -> XFM jumpers sideways to the gutter, and keeps the short ISLs direct', () => {
+    for (const fx of ['fb-s200r2-xfm', 'fb-s200r2-xfm-2ch'] as const) {
+      const p = standardProject(fx, { dataModel: 'eth-32x100g' });
+      p.connections = autoCable(p).connections;
+      const scene = computeScene(p);
+      const fb = p.devices.find((d) => d.kind === 'pure')!;
+      const box = scene.boxes.get(fb.id)!;
+      for (const c of p.connections.filter((x) => x.category === 'uplink')) {
+        const r = scene.routes.find((x) => x.connId === c.id)!;
+        const ys = r.points.map((pt) => pt.y);
+        const xs = r.points.map((pt) => pt.x);
+        if (/eth3[01]$/.test(c.a.portId)) {
+          expect(Math.min(...xs)).toBeGreaterThan(box.x); // ISL: a direct hop
+          continue;
+        }
+        // FIOM -> XFM: out to the gutter, never over the top or bottom of the FlashBlade and back.
+        expect(Math.min(...xs)).toBeLessThan(box.x);
+        expect(Math.min(...ys), `${fx} ${c.a.portId}`).toBeGreaterThanOrEqual(Math.min(r.a.y, r.b.y) - 60);
+        expect(Math.max(...ys), `${fx} ${c.a.portId}`).toBeLessThanOrEqual(Math.max(r.a.y, r.b.y) + 60);
+      }
+    }
+  });
+
   it('keeps devices at true rack order, flush by default', () => {
     const p = cabled();
     const scene = computeScene(p);
