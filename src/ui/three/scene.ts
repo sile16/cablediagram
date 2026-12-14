@@ -14,6 +14,7 @@ import { rackToWorld, type CableRoute3D, type Model3D, type RackModel3D, type Tr
 import { MM_PER_U, RACK_19_MM } from '../../model/physical';
 import { trayBaseY } from '../../model/racks';
 import { trayWalls, type TrayWall } from '../../layout3d/trayWalls';
+import { bundleRoutes } from '../../layout3d/bundle';
 import type { CableTray, CategoryId, Connection, Project } from '../../model/types';
 
 export interface FaceTextures {
@@ -43,6 +44,10 @@ export const toThree = (v: Vec3) => new THREE.Vector3(v.x, v.y, v.z);
 
 const CABLE_RADIUS: Record<string, number> = { fiber: 1.6, copper: 2.6, dac: 2.4, aoc: 2.0, sas: 2.6 };
 const BEND_MM = 22;
+
+function cableRadius(conn: Connection): number {
+  return CABLE_RADIUS[cableById(conn.cable)?.kind ?? 'fiber'] ?? 2;
+}
 
 /** Polyline with rounded corners, as a smooth curve. */
 export function roundedPath(points: THREE.Vector3[], radius = BEND_MM): THREE.CurvePath<THREE.Vector3> {
@@ -181,11 +186,13 @@ export function buildScene(project: Project, model: Model3D, faces: Map<string, 
   const hidden = new Set(opts.hiddenCategories);
   const connById = new Map(project.connections.map((c) => [c.id, c]));
   const cables: THREE.Mesh[] = [];
-  for (const r of model.routes) {
+  // Cables that share a line are packed side by side, like a real bundle.
+  const shown = model.routes.filter((r) => {
     const conn = connById.get(r.connId);
-    if (!conn || hidden.has(conn.category)) continue;
-    cables.push(cableMesh(r, conn, track));
-  }
+    return conn && !hidden.has(conn.category);
+  });
+  const bundled = bundleRoutes(shown.map((r) => ({ id: r.connId, points: r.points, radius: cableRadius(connById.get(r.connId)!) })));
+  for (const r of shown) cables.push(cableMesh({ ...r, points: bundled.get(r.connId) ?? r.points }, connById.get(r.connId)!, track));
   for (const c of cables) group.add(c);
 
   // ---- Floor: 600 mm tiles under everything.
@@ -431,8 +438,7 @@ function buildTray(group: THREE.Group, t: CableTray, mat: THREE.Material, track:
 function cableMesh(r: CableRoute3D, conn: Connection, track: Track): THREE.Mesh {
   const pts = r.points.map(toThree);
   const curve = roundedPath(pts);
-  const kind = cableById(conn.cable)?.kind ?? 'fiber';
-  const radius = CABLE_RADIUS[kind] ?? 2;
+  const radius = cableRadius(conn);
   const segments = Math.min(600, Math.max(24, Math.round(curve.getLength() / 12)));
   const geo = track(new THREE.TubeGeometry(curve, segments, radius, 8, false));
   const mat = track(
